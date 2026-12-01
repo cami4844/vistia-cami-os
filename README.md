@@ -11,7 +11,9 @@ La release actual es **Vistia 1.0.7**:
 - FFmpeg/ffprobe en `PATH` habilita remux y transcodificación. Los formatos directos siguen funcionando sin él.
 - Magick.NET, WebView2Loader y Ghostscript portátil se incluyen con sus licencias correspondientes.
 
-[Descargar Vistia 1.0.7](https://github.com/cami4844/vistia-cami-os/releases/tag/v1.0.7)
+[Descargar instalador Vistia 1.0.7](https://github.com/cami4844/vistia-cami-os/releases/download/v1.0.7/Vistia-1.0.7-Setup.exe)
+
+El instalador incluye la aplicación, crea accesos directos y descarga .NET Desktop Runtime o WebView2 solo si faltan. El ZIP queda disponible únicamente para uso técnico.
 
 ## Uso rápido
 

@@ -2,6 +2,14 @@
 
 Versión definitiva de **Vistia · Powered by Cami-OS**.
 
+## Instalación fácil
+
+**Descarga recomendada:** `Vistia-1.0.7-Setup.exe`.
+
+Instalador con asistente, accesos directos y todos los recursos incluidos. Se instala en Programas del usuario y descarga .NET Desktop Runtime o WebView2 solo si faltan. No requiere descomprimir ni copiar archivos manualmente. El ZIP se conserva solo para usuarios técnicos.
+
+SHA-256 del instalador: `229DF80E6CEB36C29A2EEC04F739344761E25E83B7A08CB91918955038ED118F`.
+
 ## Correcciones
 
 - Espacio+V activa y desactiva una sola vez, incluso con un botón enfocado.
