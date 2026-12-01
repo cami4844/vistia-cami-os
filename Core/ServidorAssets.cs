@@ -153,6 +153,21 @@ public sealed class ServidorAssets
 
             if (ruta == "/ping") { Responder(e, Encoding.UTF8.GetBytes("ok"), "text/plain"); return; }
 
+            if (ruta == "/sqlite-tabla")
+            {
+                string actual = _archivoActual;
+                string id = ValorConsulta(uri.Query, "id");
+                if (_modoActual != ModoVista.Sqlite || actual == "" || !File.Exists(actual) || id != _media.IdPara(actual))
+                {
+                    Responder(e, Encoding.UTF8.GetBytes("El archivo cambió o no es SQLite"), "text/plain", 409);
+                    return;
+                }
+                int indice = int.TryParse(ValorConsulta(uri.Query, "i"), out int i) ? i : 0;
+                int offset = int.TryParse(ValorConsulta(uri.Query, "offset"), out int o) ? Math.Max(0, o) : 0;
+                Responder(e, Encoding.UTF8.GetBytes(SqliteReader.LeerTabla(actual, indice, offset)), "application/json");
+                return;
+            }
+
             if (ruta == "/media-preparar")
             {
                 lock (_candado)
@@ -264,17 +279,15 @@ public sealed class ServidorAssets
                 return;
             }
 
-            if (ruta == "/estado.json")
+            if (ruta == "/estado.json" || ruta == "/folder.json")
             {
-                EsperarJson();
-                Responder(e, Encoding.UTF8.GetBytes(_jsonActual), "application/json");
-                return;
-            }
-
-            if (ruta == "/folder.json")
-            {
-                EsperarJson();
-                Responder(e, Encoding.UTF8.GetBytes(_jsonActual), "application/json");
+                string json;
+                bool listo;
+                lock (_candado) { json = _jsonActual; listo = _listo; }
+                // Nunca dormir el hilo de WebView2: el visor reintenta mientras se
+                // preparan ZIP, imágenes o bases grandes. Antes esto bloqueaba hasta 60 s.
+                Responder(e, Encoding.UTF8.GetBytes(listo ? json : "{\"estado\":\"preparando\"}"),
+                    "application/json", listo ? 200 : 202);
                 return;
             }
 
@@ -374,17 +387,6 @@ public sealed class ServidorAssets
             _jsonActual = AgregarArchivoId(json, _archivoActual);
             _tareaJson = Task.FromResult(_jsonActual);
             _listo = true;
-        }
-    }
-
-    private void EsperarJson()
-    {
-        for (int i = 0; i < 2400; i++) // máx ~1.5 s; el JSON suele estar listo de antes
-        {
-            bool listo;
-            lock (_candado) { listo = _listo; }
-            if (listo) return;
-            System.Threading.Thread.Sleep(25);
         }
     }
 
@@ -676,6 +678,9 @@ public sealed class ServidorAssets
             return $"{{\"modo\":\"imagenweb\",\"tema\":\"{tema}\",\"nombre\":{esc(nombre)},\"ext\":\"{tipo}\",\"src\":\"{src}\",\"ancho\":{imagen.AnchoOriginal},\"alto\":{imagen.AltoOriginal},\"fotogramas\":{imagen.Fotogramas},\"formatoOriginal\":{esc(imagen.FormatoOriginal)}}}";
         }
 
+        if (modo == ModoVista.Sqlite)
+            return SqliteReader.Resumen(ruta, tema, nombre, tipo);
+
         if (modo == ModoVista.Tarjeta)
         {
             var fi = new FileInfo(ruta);
@@ -818,8 +823,15 @@ public sealed class ServidorAssets
         bool tieneCache = extra != null && extra.Any(x => x.Item1.Equals("Cache-Control", StringComparison.OrdinalIgnoreCase));
         if (!tieneCache) cabeceras += "Cache-Control: no-store\r\n";
         if (extra != null) foreach (var (k, v) in extra) cabeceras += k + ": " + v + "\r\n";
-        e.Response = env.CreateWebResourceResponse(new MemoryStream(contenido), codigo, codigo == 200 ? "OK" : codigo == 404 ? "Not Found" : "Error",
-            cabeceras);
+        string razon = codigo switch
+        {
+            200 => "OK",
+            202 => "Accepted",
+            404 => "Not Found",
+            409 => "Conflict",
+            _ => "Error"
+        };
+        e.Response = env.CreateWebResourceResponse(new MemoryStream(contenido), codigo, razon, cabeceras);
     }
 
     private static CoreWebView2WebResourceResponse CrearRespuesta(CoreWebView2WebResourceRequestedEventArgs e, Stream contenido, string tipo, int codigo, List<(string, string)> cabeceras)

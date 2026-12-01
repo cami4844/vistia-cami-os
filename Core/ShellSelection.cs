@@ -13,6 +13,7 @@ public sealed class Seleccion
 {
     public List<string> Rutas = new();
     public string Carpeta = "";
+    public string Fuente = "";
     public IntPtr HwndVista;
 }
 
@@ -27,6 +28,7 @@ public static class ShellSelection
 {
     /// <summary>Tiempo máximo de la lectura COM (ms) antes de devolver sin selección.</summary>
     private const int TiempoLimiteMs = 2500;
+    private static readonly SemaphoreSlim _comShell = new(1, 1);
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern IntPtr FindWindowEx(IntPtr hwndParent, IntPtr hwndAfter, string? clase, string? titulo);
@@ -37,94 +39,144 @@ public static class ShellSelection
     [DllImport("user32.dll")]
     private static extern IntPtr GetDlgItem(IntPtr hwnd, int id);
 
-    /// <summary>Lee la selección (o la carpeta) de la ventana en primer plano.</summary>
+    /// <summary>Lee la selección con una sola llamada COM activa a la vez.</summary>
     public static Seleccion? Leer(IntPtr hwndFg, bool escritorio)
     {
-        if (escritorio)
+        if (!_comShell.Wait(TiempoLimiteMs))
         {
-            // La ventana del escritorio no aparece en Shell.Windows(): se ofrece la
-            // carpeta Escritorio como galería (la selección de íconos del fondo
-            // requeriría la cadena COM frágil que tumbaba el proceso).
-            return new Seleccion
-            {
-                Carpeta = Environment.GetFolderPath(Environment.SpecialFolder.Desktop),
-                HwndVista = hwndFg
-            };
+            ServidorAssets.Registrar("SELECCION ocupada; no se crea otro hilo COM");
+            return null;
         }
-
         Seleccion? resultado = null;
-        var hilo = new Thread(() => resultado = LeerConShell(hwndFg))
+        bool iniciado = false;
+        try
         {
-            IsBackground = true,
-            Name = "Vistia-Seleccion"
-        };
-        hilo.SetApartmentState(ApartmentState.STA);
-        hilo.Start();
-        if (hilo.Join(TiempoLimiteMs)) return resultado;
-        return null; // el Explorador no respondió: mejor no tocar nada
+            var hilo = new Thread(() =>
+            {
+                try { resultado = LeerConShell(hwndFg, escritorio); }
+                catch (Exception ex) { ServidorAssets.Registrar("SELECCION EXCEPCION " + ex.Message); }
+                finally { _comShell.Release(); }
+            })
+            {
+                IsBackground = true,
+                Name = "Vistia-Seleccion"
+            };
+            hilo.SetApartmentState(ApartmentState.STA);
+            hilo.Start();
+            iniciado = true;
+            if (hilo.Join(TiempoLimiteMs))
+            {
+                if (resultado != null)
+                    ServidorAssets.Registrar("SELECCION fuente=" + resultado.Fuente + " rutas=" + resultado.Rutas.Count);
+                else ServidorAssets.Registrar("SELECCION vacia");
+                return resultado;
+            }
+            ServidorAssets.Registrar("SELECCION tiempo limite; se espera que el hilo libere COM");
+            return null;
+        }
+        catch
+        {
+            if (!iniciado) _comShell.Release();
+            return null;
+        }
     }
 
     /// <summary>Lectura por Shell.Application COM (hilo STA propio), con fallbacks
     /// gestionados para ventanas que este Windows aún no registra en Shell.Windows().</summary>
-    private static Seleccion? LeerConShell(IntPtr hwndFg)
+    private static Seleccion? LeerConShell(IntPtr hwndFg, bool escritorio)
     {
-        // 1) técnica Shell.Application (la más completa cuando la ventana está registrada)
+        // UIA evita COM en el caso común. Si no logra una ruta, Shell queda como
+        // fallback dentro del mismo hilo limitado; nunca se devuelve solo la carpeta
+        // del escritorio como si fuera el icono elegido.
+        var rapida = LeerConUia(hwndFg, escritorio);
+        if (rapida?.Rutas.Count > 0 || escritorio) return rapida;
+
+        // 1) Shell.Application: todos los RCW se liberan, también en errores/retornos.
         var tipo = Type.GetTypeFromProgID("Shell.Application");
         if (tipo != null)
         {
+            dynamic? shell = null;
+            dynamic? ventanas = null;
             try
             {
-                dynamic shell = Activator.CreateInstance(tipo)!;
-                try
+                shell = Activator.CreateInstance(tipo)!;
+                ventanas = shell.Windows();
+                for (int intento = 0; intento < 2; intento++)
                 {
-                    for (int intento = 0; intento < 2; intento++) // el registro ROT puede tardar
+                    int total = ventanas.Count;
+                    for (int i = 0; i < total; i++)
                     {
-                        dynamic ventanas = shell.Windows();
-                        foreach (dynamic ventana in ventanas)
+                        dynamic? ventana = null;
+                        dynamic? doc = null;
+                        dynamic? items = null;
+                        dynamic? carpeta = null;
+                        dynamic? self = null;
+                        try
                         {
+                            ventana = ventanas.Item(i);
+                            if ((int)ventana.HWND != hwndFg.ToInt32()) continue;
+                            doc = ventana.Document;
+                            var sel = new Seleccion { HwndVista = hwndFg, Fuente = "shell" };
                             try
                             {
-                                if ((int)ventana.HWND != hwndFg.ToInt32()) continue;
-                                dynamic doc = ventana.Document;
+                                carpeta = doc.Folder;
+                                self = carpeta.Self;
+                                if (self.Path is string c && Directory.Exists(c)) sel.Carpeta = c;
+                            }
+                            catch { }
 
-                                var sel = new Seleccion { HwndVista = hwndFg };
+                            items = doc.SelectedItems();
+                            int n = items.Count;
+                            for (int j = 0; j < n; j++)
+                            {
+                                dynamic? item = null;
                                 try
                                 {
-                                    dynamic carpetaActual = doc.Folder.Self.Path;
-                                    if (carpetaActual is string c && Directory.Exists(c)) sel.Carpeta = c;
-                                }
-                                catch { }
-
-                                dynamic items = doc.SelectedItems();
-                                int n = items.Count;
-                                for (int i = 0; i < n; i++)
-                                {
-                                    string? ruta = items.Item(i).Path as string;
-                                    if (string.IsNullOrEmpty(ruta)) continue;
-                                    if (ruta.StartsWith("::")) continue; // carpetas especiales (CLSID)
+                                    item = items.Item(j);
+                                    string? ruta = item.Path as string;
+                                    if (string.IsNullOrEmpty(ruta) || ruta.StartsWith("::")) continue;
                                     if (File.Exists(ruta) || Directory.Exists(ruta)) sel.Rutas.Add(ruta);
                                 }
-                                if (sel.Carpeta != "" || sel.Rutas.Count > 0) return sel;
-                                break; // coincide pero vacía: probar fallback
+                                finally { LiberarCom(item); }
                             }
-                            catch { continue; }
+                            if (sel.Carpeta != "" || sel.Rutas.Count > 0) return sel;
+                            break;
                         }
-                        Thread.Sleep(400);
+                        catch { }
+                        finally
+                        {
+                            LiberarCom(items);
+                            LiberarCom(self);
+                            LiberarCom(carpeta);
+                            LiberarCom(doc);
+                            LiberarCom(ventana);
+                        }
                     }
-                }
-                finally
-                {
-                    Marshal.FinalReleaseComObject(shell);
+                    Thread.Sleep(150);
                 }
             }
             catch { }
+            finally
+            {
+                LiberarCom(ventanas);
+                LiberarCom(shell);
+            }
         }
 
-        // 2) fallback GESTIONADO por UIAutomation (búsqueda FILTRADA por ControlType.List:
-        //    rápida, sin recorrer el árbol completo). La lista "TabListView" (pestañas del
-        //    Explorador) expone la RUTA COMPLETA de la carpeta actual como Name del ítem
-        //    activo; la lista de ítems expone el archivo seleccionado por Value/Name.
-        var fb = new Seleccion { HwndVista = hwndFg };
+        // 2) Último intento por UIA, por si el Explorador terminó de exponer la
+        // selección mientras se consultaba Shell.
+        return LeerConUia(hwndFg, escritorio: false);
+    }
+
+    private static Seleccion? LeerConUia(IntPtr hwndFg, bool escritorio)
+    {
+        // Búsqueda FILTRADA por ControlType.List: no se recorre el DirectUI completo.
+        // TabListView expone la carpeta activa; la lista de archivos expone la selección.
+        var fb = new Seleccion
+        {
+            HwndVista = hwndFg,
+            Carpeta = escritorio ? Environment.GetFolderPath(Environment.SpecialFolder.Desktop) : ""
+        };
         System.Windows.Automation.AutomationElement? raiz = null;
         try { raiz = System.Windows.Automation.AutomationElement.FromHandle(hwndFg); }
         catch { raiz = null; }
@@ -148,7 +200,6 @@ public static class ShellSelection
 
                         if (lista.Current.AutomationId == "TabListView")
                         {
-                            // pestaña activa del Explorador: Name = ruta completa de la carpeta
                             string pestana = elegidos[0].Current.Name;
                             if (pestana.Length > 3 && pestana.IndexOf(":\\", StringComparison.Ordinal) >= 0
                                 && Directory.Exists(pestana))
@@ -160,7 +211,7 @@ public static class ShellSelection
 
                         foreach (System.Windows.Automation.AutomationElement item in elegidos)
                         {
-                            string nombre = null;
+                            string? nombre = null;
                             try
                             {
                                 var valor = (System.Windows.Automation.ValuePattern)item.GetCurrentPattern(
@@ -171,17 +222,7 @@ public static class ShellSelection
                             {
                                 nombre = item.Current.Name;
                             }
-                            if (string.IsNullOrEmpty(nombre)) continue;
-                            if (nombre.IndexOf(":\\", StringComparison.Ordinal) >= 0)
-                            {
-                                // ya vino como ruta completa
-                                if (File.Exists(nombre) || Directory.Exists(nombre)) fb.Rutas.Add(nombre);
-                            }
-                            else if (fb.Carpeta != "")
-                            {
-                                string ruta = Path.Combine(fb.Carpeta, nombre);
-                                if (File.Exists(ruta) || Directory.Exists(ruta)) fb.Rutas.Add(ruta);
-                            }
+                            AgregarRutaValida(fb, nombre);
                         }
                         if (fb.Rutas.Count > 0) break;
                     }
@@ -191,7 +232,7 @@ public static class ShellSelection
             catch { }
         }
 
-        if (fb.Carpeta == "")
+        if (fb.Carpeta == "" && !escritorio)
         {
             try
             {
@@ -208,8 +249,67 @@ public static class ShellSelection
             catch { }
         }
 
+        // Si la lista de archivos llegó antes que la pestaña, se repite ya con carpeta.
+        if (fb.Rutas.Count == 0 && fb.Carpeta != "" && raiz != null)
+        {
+            try { AgregarRutasUia(raiz, fb); } catch { }
+        }
         if (fb.Carpeta == "" && fb.Rutas.Count == 0) return null;
+        fb.Fuente = escritorio ? "escritorio-uia" : fb.Rutas.Count > 0 ? "uia" : "carpeta";
         return fb;
+    }
+
+    private static void AgregarRutaValida(Seleccion seleccion, string? nombre)
+    {
+        if (string.IsNullOrWhiteSpace(nombre)) return;
+        string ruta = nombre.IndexOf(":\\", StringComparison.Ordinal) >= 0
+            ? nombre : seleccion.Carpeta == "" ? "" : Path.Combine(seleccion.Carpeta, nombre);
+        if (ruta != "" && (File.Exists(ruta) || Directory.Exists(ruta)) &&
+            !seleccion.Rutas.Contains(ruta, StringComparer.OrdinalIgnoreCase))
+        {
+            seleccion.Rutas.Add(ruta);
+        }
+    }
+
+    private static void AgregarRutasUia(System.Windows.Automation.AutomationElement raiz, Seleccion fb)
+    {
+        var listas = raiz.FindAll(System.Windows.Automation.TreeScope.Descendants,
+            new System.Windows.Automation.PropertyCondition(
+                System.Windows.Automation.AutomationElement.ControlTypeProperty,
+                System.Windows.Automation.ControlType.List));
+        foreach (System.Windows.Automation.AutomationElement lista in listas)
+        {
+            if (lista.Current.AutomationId == "TabListView") continue;
+            try
+            {
+                var patron = (System.Windows.Automation.SelectionPattern)lista.GetCurrentPattern(
+                    System.Windows.Automation.SelectionPattern.Pattern);
+                foreach (var item in patron.Current.GetSelection())
+                {
+                    string nombre;
+                    try
+                    {
+                        var valor = (System.Windows.Automation.ValuePattern)item.GetCurrentPattern(
+                            System.Windows.Automation.ValuePattern.Pattern);
+                        nombre = valor.Current.Value;
+                    }
+                    catch { nombre = item.Current.Name; }
+                    if (string.IsNullOrEmpty(nombre)) continue;
+                    string ruta = nombre.IndexOf(":\\", StringComparison.Ordinal) >= 0
+                        ? nombre : Path.Combine(fb.Carpeta, nombre);
+                    if ((File.Exists(ruta) || Directory.Exists(ruta)) &&
+                        !fb.Rutas.Contains(ruta, StringComparer.OrdinalIgnoreCase)) fb.Rutas.Add(ruta);
+                }
+                if (fb.Rutas.Count > 0) break;
+            }
+            catch { }
+        }
+    }
+
+    private static void LiberarCom(object? objeto)
+    {
+        if (objeto == null || !Marshal.IsComObject(objeto)) return;
+        try { Marshal.FinalReleaseComObject(objeto); } catch { }
     }
 
     /// <summary>Encuentra la vista de íconos (SHELLDLL_DefView) bajo una ventana del escritorio.</summary>
@@ -231,7 +331,13 @@ public static class ShellSelection
     /// <summary>Lee rutas absolutas de un diálogo de abrir/guardar (#32770).</summary>
     public static Seleccion? LeerDeDialogo(IntPtr hwndDialogo)
     {
-        var sel = new Seleccion { HwndVista = hwndDialogo };
+        var visual = LeerConUia(hwndDialogo, escritorio: false);
+        if (visual?.Rutas.Count > 0)
+        {
+            visual.Fuente = "dialogo-uia";
+            return visual;
+        }
+        var sel = new Seleccion { HwndVista = hwndDialogo, Fuente = "dialogo" };
         try
         {
             var texto = new StringBuilder(512);
@@ -258,7 +364,11 @@ public static class ShellSelection
             {
                 try
                 {
-                    string absoluto = Path.GetFullPath(Environment.ExpandEnvironmentVariables(p));
+                    string expandida = Environment.ExpandEnvironmentVariables(p.Trim());
+                    // Un nombre relativo al directorio de Vistia no prueba que sea
+                    // el archivo del diálogo: mejor no abrir que abrir uno equivocado.
+                    if (!Path.IsPathRooted(expandida)) continue;
+                    string absoluto = Path.GetFullPath(expandida);
                     if (File.Exists(absoluto) || Directory.Exists(absoluto)) sel.Rutas.Add(absoluto);
                 }
                 catch { }

@@ -97,6 +97,12 @@ public sealed class KeyboardHook : IDisposable
     private uint _ultimoAceptadoVk;
     private uint _ultimaEspacioTicks;
     private bool _espacioFisicoPresionado;
+    private bool _espacioPendiente;
+    private bool _espacioCombinable;
+    private bool _espacioPendientePropio;
+    private bool _espacioPendienteCtrl;
+    private IntPtr _espacioPendienteHwnd;
+    private string _espacioPendienteClase = "";
     private bool _comboEspacioV;
     private bool _vComboConsumida;
     private Thread? _hilo;
@@ -159,98 +165,137 @@ public sealed class KeyboardHook : IDisposable
         bool subida = wParam == (IntPtr)WM_KEYUP || wParam == (IntPtr)WM_SYSKEYUP;
         if (subida)
         {
-            bool consumir = false;
             if (info.vkCode == VK_SPACE)
             {
                 _espacioFisicoPresionado = false;
                 if (_comboEspacioV)
                 {
                     _comboEspacioV = false;
-                    consumir = true;
+                    LimpiarPendienteEspacio();
+                    return (IntPtr)1;
                 }
+                if (_espacioPendiente)
+                {
+                    // La acción simple se decide al soltar. Así Espacio+V nunca
+                    // compite con una apertura/cierre ya lanzada por Espacio.
+                    bool propio = _espacioPendientePropio;
+                    bool ctrl = _espacioPendienteCtrl;
+                    IntPtr destino = _espacioPendienteHwnd;
+                    string claseDestino = _espacioPendienteClase;
+                    LimpiarPendienteEspacio();
+                    if (!ctrl) _ultimaEspacioTicks = info.time;
+                    PublicarEspacio(propio, ctrl, destino, claseDestino);
+                    return (IntPtr)1;
+                }
+                _espacioCombinable = false;
             }
             if (info.vkCode == VK_V && _vComboConsumida)
             {
                 _vComboConsumida = false;
-                consumir = true;
+                return (IntPtr)1;
             }
             if (_ultimoAceptadoVk == info.vkCode)
             {
                 _ultimoAceptadoVk = 0;
-                consumir = true;
-            }
-            return consumir ? (IntPtr)1 : CallNextHookEx(_hook, nCode, wParam, lParam);
-        }
-        bool bajada = wParam == (IntPtr)WM_KEYDOWN || wParam == (IntPtr)WM_SYSKEYDOWN;
-        if (!bajada) return CallNextHookEx(_hook, nCode, wParam, lParam);
-        if (info.vkCode == VK_V)
-        {
-            if (_vComboConsumida) return (IntPtr)1;
-            IntPtr fgV = GetForegroundWindow();
-            if (_espacioFisicoPresionado && !EntradaTeclado.HayModificadores() &&
-                !EntradaTeclado.EstaComponiendoIme(fgV) && !EntradaTeclado.EsControlEditableNativo(fgV) && !EntradaTeclado.TextoEnVisor)
-            {
-                // Si el Espacio inicial ya produjo una orden, la V solo completa
-                // la combinación: no debe abrir/cerrar una segunda vez.
-                bool espacioYaAceptado = _ultimoAceptadoVk == VK_SPACE;
-                _comboEspacioV = true;
-                _vComboConsumida = true;
-                if (!espacioYaAceptado)
-                {
-                    string claseV = ClaseDe(fgV);
-                    try { _ui.Post(_ => SpaceVPressed?.Invoke(fgV, claseV), null); } catch { }
-                }
                 return (IntPtr)1;
             }
             return CallNextHookEx(_hook, nCode, wParam, lParam);
         }
-        if (info.vkCode != VK_SPACE && info.vkCode != VK_ESCAPE) return CallNextHookEx(_hook, nCode, wParam, lParam);
-        if (info.vkCode == VK_SPACE && _comboEspacioV) return (IntPtr)1;
+
+        bool bajada = wParam == (IntPtr)WM_KEYDOWN || wParam == (IntPtr)WM_SYSKEYDOWN;
+        if (!bajada) return CallNextHookEx(_hook, nCode, wParam, lParam);
+        if (info.vkCode == VK_V)
+        {
+            if (_vComboConsumida || _comboEspacioV) return (IntPtr)1;
+            IntPtr fgV = GetForegroundWindow();
+            if (_espacioFisicoPresionado && _espacioCombinable && !EntradaTeclado.HayModificadores() &&
+                !EntradaTeclado.EstaComponiendoIme(fgV) && !EntradaTeclado.EsControlEditableNativo(fgV) &&
+                !EntradaTeclado.TextoEnVisor)
+            {
+                _comboEspacioV = true;
+                _vComboConsumida = true;
+                _espacioPendiente = false;
+                string claseV = ClaseDe(fgV);
+                try { _ui.Post(_ => SpaceVPressed?.Invoke(fgV, claseV), null); } catch { }
+                return (IntPtr)1;
+            }
+            return CallNextHookEx(_hook, nCode, wParam, lParam);
+        }
+        if (info.vkCode != VK_SPACE && info.vkCode != VK_ESCAPE)
+            return CallNextHookEx(_hook, nCode, wParam, lParam);
+        if (info.vkCode == VK_SPACE && (_comboEspacioV || _espacioPendiente)) return (IntPtr)1;
 
         IntPtr fg = GetForegroundWindow();
         if (EntradaTeclado.EstaComponiendoIme(fg)) return CallNextHookEx(_hook, nCode, wParam, lParam);
         bool soloCtrl = info.vkCode == VK_SPACE && EntradaTeclado.SoloControl();
         if (EntradaTeclado.HayModificadores() && !soloCtrl) return CallNextHookEx(_hook, nCode, wParam, lParam);
         if (info.vkCode == VK_SPACE) _espacioFisicoPresionado = true;
-        if (_ultimoAceptadoVk == info.vkCode) return (IntPtr)1; // repetición solo de una orden aceptada
+        if (info.vkCode == VK_ESCAPE && _ultimoAceptadoVk == info.vkCode) return (IntPtr)1;
 
-        bool dobleEspacio = info.vkCode == VK_SPACE && _ultimaEspacioTicks != 0 && info.time - _ultimaEspacioTicks <= 500;
-        bool aceptada = false;
+        bool dobleEspacio = info.vkCode == VK_SPACE && _ultimaEspacioTicks != 0 &&
+                            info.time - _ultimaEspacioTicks <= 500;
         string clase = ClaseDe(fg);
         if (EntradaTeclado.EsVistaPropia(fg))
         {
-            bool bloqueadaPorControl = EntradaTeclado.TextoEnVisor || (EntradaTeclado.InteractivoEnVisor && !dobleEspacio);
-            if (!bloqueadaPorControl)
+            if (info.vkCode == VK_SPACE)
             {
-                if (soloCtrl)
+                _espacioCombinable = !soloCtrl && !EntradaTeclado.TextoEnVisor;
+                bool bloqueadaPorControl = EntradaTeclado.TextoEnVisor ||
+                                           (EntradaTeclado.InteractivoEnVisor && !dobleEspacio);
+                if (!bloqueadaPorControl)
                 {
-                    try { _ui.Post(_ => CtrlSpacePressed?.Invoke(), null); } catch { }
+                    PrepararEspacio(propio: true, soloCtrl, fg, clase);
+                    return (IntPtr)1;
                 }
-                else
-                {
-                    try { _ui.Post(_ => PreviewKeyPressed?.Invoke(info.vkCode, fg, clase), null); } catch { }
-                }
-                aceptada = true;
+            }
+            else
+            {
+                try { _ui.Post(_ => PreviewKeyPressed?.Invoke(info.vkCode, fg, clase), null); } catch { }
+                _ultimoAceptadoVk = info.vkCode;
+                return (IntPtr)1;
             }
         }
         else if (info.vkCode == VK_SPACE && !EntradaTeclado.EsControlEditableNativo(fg))
         {
-            if (soloCtrl)
+            _espacioCombinable = !soloCtrl && (EntradaTeclado.EsVistaPropia(fg) ||
+                                               EntradaTeclado.EsAperturaArchivosValida(fg));
+            if (soloCtrl || EntradaTeclado.EsAperturaArchivosValida(fg))
             {
-                try { _ui.Post(_ => CtrlSpacePressed?.Invoke(), null); } catch { }
-                aceptada = true;
-            }
-            else if (EntradaTeclado.EsAperturaArchivosValida(fg))
-            {
-                try { _ui.Post(_ => SpacePressed?.Invoke(fg, clase), null); } catch { }
-                aceptada = true;
+                PrepararEspacio(propio: false, soloCtrl, fg, clase);
+                return (IntPtr)1;
             }
         }
+        return CallNextHookEx(_hook, nCode, wParam, lParam);
+    }
 
-        if (!aceptada) return CallNextHookEx(_hook, nCode, wParam, lParam);
-        _ultimoAceptadoVk = info.vkCode;
-        if (info.vkCode == VK_SPACE && !soloCtrl) _ultimaEspacioTicks = info.time;
-        return (IntPtr)1;
+    private void PrepararEspacio(bool propio, bool ctrl, IntPtr hwnd, string clase)
+    {
+        _espacioPendiente = true;
+        _espacioPendientePropio = propio;
+        _espacioPendienteCtrl = ctrl;
+        _espacioPendienteHwnd = hwnd;
+        _espacioPendienteClase = clase;
+    }
+
+    private void PublicarEspacio(bool propio, bool ctrl, IntPtr hwnd, string clase)
+    {
+        try
+        {
+            if (ctrl) _ui.Post(_ => CtrlSpacePressed?.Invoke(), null);
+            else if (propio) _ui.Post(_ => PreviewKeyPressed?.Invoke(VK_SPACE, hwnd, clase), null);
+            else _ui.Post(_ => SpacePressed?.Invoke(hwnd, clase), null);
+        }
+        catch { }
+    }
+
+    private void LimpiarPendienteEspacio()
+    {
+        _espacioPendiente = false;
+        _espacioCombinable = false;
+        _espacioPendientePropio = false;
+        _espacioPendienteCtrl = false;
+        _espacioPendienteHwnd = IntPtr.Zero;
+        _espacioPendienteClase = "";
     }
 
     private void LimpiarEstadoTeclas()
@@ -258,6 +303,7 @@ public sealed class KeyboardHook : IDisposable
         _ultimoAceptadoVk = 0;
         _ultimaEspacioTicks = 0;
         _espacioFisicoPresionado = false;
+        LimpiarPendienteEspacio();
         _comboEspacioV = false;
         _vComboConsumida = false;
     }

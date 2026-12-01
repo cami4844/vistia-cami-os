@@ -78,10 +78,14 @@ public partial class App : Application
         _despertar = new EventWaitHandle(false, EventResetMode.AutoReset, "Vistia.Despertar");
         var vigilante = new System.Threading.Thread(() =>
         {
-            while (_despertar.WaitOne())
+            try
             {
-                Dispatcher.BeginInvoke(() => MostrarInicio());
+                while (_despertar.WaitOne())
+                {
+                    Dispatcher.BeginInvoke(() => MostrarInicio());
+                }
             }
+            catch (ObjectDisposedException) { }
         }) { IsBackground = true, Name = "Vistia-Vigilante" };
         vigilante.Start();
 
@@ -120,11 +124,16 @@ public partial class App : Application
             _gancho.SpacePressed += (hwnd, clase) => _ = _controlador.EspacioAsync(hwnd, clase);
             _gancho.SpaceVPressed += async (hwnd, clase) =>
             {
-                ServidorAssets.Registrar("ESPACIO+V clase=" + clase + " visible=" + _controlador.Visible);
-                if (_controlador.Visible) _controlador.TeclaEnVista(0x20);
+                bool contextoArchivos = EntradaTeclado.EsAperturaArchivosValida(hwnd);
+                ServidorAssets.Registrar("ESPACIO+V clase=" + clase + " visible=" + _controlador.Visible + " archivos=" + contextoArchivos);
+                if (_controlador.Visible) _controlador.TeclaEnVista(0x20, combinacionEspacioV: true);
                 else if (!await _controlador.EspacioAsync(hwnd, clase))
                 {
-                    if (!string.IsNullOrEmpty(_controlador.RutaActual)) _controlador.AbrirRutaDirecta(_controlador.RutaActual);
+                    if (contextoArchivos)
+                    {
+                        ServidorAssets.Registrar("ESPACIO+V sin seleccion; no se abre una ruta anterior");
+                    }
+                    else if (!string.IsNullOrEmpty(_controlador.RutaActual)) _controlador.AbrirRutaDirecta(_controlador.RutaActual);
                     else MostrarInicio();
                 }
             };
@@ -162,7 +171,7 @@ public partial class App : Application
         catch { _bandeja.Icon = System.Drawing.SystemIcons.Application; }
 
         var menu = new MenuVistia();
-        var titulo = new System.Windows.Forms.ToolStripMenuItem("Vistia 1.0.1 · Cami-OS") { Enabled = false };
+        var titulo = new System.Windows.Forms.ToolStripMenuItem("Vistia 1.0.7 · Cami-OS") { Enabled = false };
         titulo.Font = new System.Drawing.Font(menu.Font, System.Drawing.FontStyle.Bold);
         var abrir = new System.Windows.Forms.ToolStripMenuItem("Ventana de inicio");
         abrir.Click += (_, _) => MostrarInicio();
@@ -360,8 +369,8 @@ public partial class App : Application
     {
         try { _gancho?.Dispose(); } catch (Exception ex) { ServidorAssets.Registrar("SALIDA gancho: " + ex.Message); }
         if (_bandeja != null) { _bandeja.Visible = false; _bandeja.Dispose(); }
-        _despertar?.Set();
-        _despertar?.Dispose();
+        // El vigilante es background: el proceso libera el handle al terminar.
+        // Cerrarlo aquí mientras WaitOne está activo aborta la salida y el reinicio.
         _inicio?.Close();
         try { _unico?.ReleaseMutex(); } catch { }
         _unico?.Dispose();

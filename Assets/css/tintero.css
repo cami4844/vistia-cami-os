@@ -88,6 +88,17 @@ body.tema-oscuro .hljs-attr, body.tema-oscuro .hljs-variable { color: #D4A96A; }
 .hoja-contenido td, .hoja-contenido th { border: 1px solid var(--linea); padding: 4px 9px; white-space: nowrap; }
 .hoja-contenido th { background: var(--papel2); font-weight: 600; }
 
+/* --- sqlite --- */
+.v-sqlite { height: 100%; display: flex; flex-direction: column; }
+.sqlite-tabs { display: flex; gap: 5px; padding: 8px 12px; overflow-x: auto; border-bottom: 1px solid var(--linea); }
+.sqlite-tabs button { flex: 0 0 auto; border: 1px solid var(--linea); background: var(--papel2); color: var(--tinta); border-radius: 6px; padding: 5px 10px; font: inherit; font-size: 12px; cursor: pointer; }
+.sqlite-tabs button.activa { color: #fff; background: var(--acento); border-color: var(--acento); }
+.sqlite-meta { padding: 7px 14px; color: var(--suave); font-size: 12px; border-bottom: 1px solid var(--linea); }
+.sqlite-contenido { flex: 1; min-height: 0; overflow: auto; }
+.sqlite-pagina { display: flex; justify-content: flex-end; gap: 6px; padding: 7px 12px; border-top: 1px solid var(--linea); }
+.sqlite-pagina button { border: 1px solid var(--linea); background: var(--papel2); color: var(--tinta); border-radius: 5px; padding: 4px 12px; font: inherit; font-size: 12px; cursor: pointer; }
+.sqlite-pagina button:disabled { opacity: .45; cursor: default; }
+
 /* --- pptx --- */
 .v-pptx { height: 100%; overflow: auto; background: var(--papel2); padding: 10px 0; text-align: center; }
 

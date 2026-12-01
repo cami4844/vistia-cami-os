@@ -29,7 +29,7 @@
             <Ellipse x:Name="Punto" Width="12" Height="12" Fill="#3E7C4F" VerticalAlignment="Center"/>
             <TextBlock x:Name="TEstado" Text="Servicio ACTIVO" FontSize="15" FontWeight="SemiBold"
                        Foreground="#3E3A34" Margin="8,0,0,0" VerticalAlignment="Center"/>
-                <TextBlock x:Name="TVersion" Text="v1.0.1" FontSize="12" Foreground="#8A8175"
+                <TextBlock x:Name="TVersion" Text="v1.0.7" FontSize="12" Foreground="#8A8175"
                        Margin="14,0,0,0" VerticalAlignment="Center"/>
         </StackPanel>
 

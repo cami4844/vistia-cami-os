@@ -48,6 +48,8 @@ public sealed class VistaController
     public async System.Threading.Tasks.Task<bool> EspacioAsync(IntPtr hwndFg, string clase)
     {
         int secuencia = ++_secuenciaActivacion;
+        // Cualquier pulsación nueva invalida una apertura que aún estaba esperando.
+        ++_secuenciaRuta;
         try
         {
             ServidorAssets.Registrar("ESPACIO clase=" + clase + " visible=" + Visible + " secuencia=" + secuencia);
@@ -79,15 +81,17 @@ public sealed class VistaController
                 ServidorAssets.Registrar("ESPACIO descartado por secuencia " + secuencia);
                 return true;
             }
-            if (sel == null || (sel.Rutas.Count == 0 && sel.Carpeta == ""))
+            if (sel == null || sel.Rutas.Count == 0)
             {
-                ServidorAssets.Registrar("ESPACIO sin seleccion (rutas=0 carpeta vacia)");
+                // Una carpeta activa sirve para componer rutas, NUNCA como sustituto
+                // de una selección fallida. Una carpeta elegida sí llega en Rutas.
+                ServidorAssets.Registrar("ESPACIO sin seleccion valida; no se abre la carpeta actual ni una ruta anterior");
                 return false;
             }
 
             _hwndOrigen = sel.HwndVista;
             PrepararLista(sel);
-            ServidorAssets.Registrar("ESPACIO lista=" + _lista.Count + " indice=" + _indice);
+            ServidorAssets.Registrar("ESPACIO fuente=" + sel.Fuente + " lista=" + _lista.Count + " indice=" + _indice);
             if (_lista.Count == 0 || _indice < 0) return false;
             _ = AbrirEn(_indice);
             return true;
@@ -109,9 +113,11 @@ public sealed class VistaController
             _indice = 0;
             _navegable = false;
             _hwndOrigen = IntPtr.Zero;
+            int solicitud = ++_secuenciaRuta;
             await AsegurarVentana();
+            if (solicitud != _secuenciaRuta) return;
             ServidorAssets.Registrar("DIRECTA: ventana lista");
-            await MostrarRuta(ruta);
+            await MostrarRuta(ruta, solicitud);
             ServidorAssets.Registrar("DIRECTA: mostrada");
         }
         catch (Exception ex)
@@ -144,10 +150,10 @@ public sealed class VistaController
             return;
         }
 
-        // nada seleccionado: la carpeta actual
-        string dir = sel.Carpeta;
-        _lista = new List<string> { dir };
-        _indice = 0;
+        // Defensa adicional: sin una ruta explícita no hay nada que abrir.
+        _lista = new List<string>();
+        _indice = -1;
+        _navegable = false;
     }
 
     private static List<string> ListarCarpeta(string carpeta, bool incluirCarpetas)
@@ -173,9 +179,10 @@ public sealed class VistaController
         _ = AbrirEn(_indice);
     }
 
-    public void TeclaEnVista(uint vk)
+    public void TeclaEnVista(uint vk, bool combinacionEspacioV = false)
     {
-        if (Visible && !EntradaTeclado.InteractivoEnVisor) _ventana!.TeclaDesdeGancho(vk);
+        if (Visible && (combinacionEspacioV || !EntradaTeclado.InteractivoEnVisor))
+            _ventana!.TeclaDesdeGancho(vk, combinacionEspacioV);
     }
 
     public void AlternarFijado()
@@ -271,9 +278,19 @@ public sealed class VistaController
         if (_ventana == null)
         {
             ServidorAssets.Registrar("VENTANA: construyendo");
-            _ventana = new PreviewWindow(this, _servidor, _config);
+            var ventanaNueva = new PreviewWindow(this, _servidor, _config);
+            _ventana = ventanaNueva;
+            // Alt+F4 o un fallo del proceso del navegador cierra de verdad la ventana.
+            // Nunca se vuelve a inicializar una instancia ya cerrada.
+            ventanaNueva.Closed += (_, _) =>
+            {
+                if (!ReferenceEquals(_ventana, ventanaNueva)) return;
+                _ventana = null;
+                _inicializacion = System.Threading.Tasks.Task.CompletedTask;
+                ServidorAssets.Registrar("VENTANA: instancia cerrada liberada");
+            };
             ServidorAssets.Registrar("VENTANA: construida");
-            _inicializacion = _ventana.InicializarAsync();
+            _inicializacion = ventanaNueva.InicializarAsync();
             ServidorAssets.Registrar("VENTANA: inicializacion lanzada");
         }
         else if (_inicializacion.IsCompleted && !_ventana.NucleoListo)
@@ -292,15 +309,20 @@ public sealed class VistaController
         try
         {
             if (idx < 0 || idx >= _lista.Count) return;
+            // Capturar ruta e identidad ANTES de esperar: otra selección puede cambiar
+            // la lista mientras WebView2 se inicializa.
+            string ruta = _lista[idx];
+            int solicitud = ++_secuenciaRuta;
             await AsegurarVentana();
-            await MostrarRuta(_lista[idx]);
+            if (solicitud != _secuenciaRuta) return;
+            await MostrarRuta(ruta, solicitud);
         }
         catch (Exception ex) { ServidorAssets.Registrar("APERTURA EXCEPCION: " + ex); }
     }
 
-    private async System.Threading.Tasks.Task MostrarRuta(string ruta)
+    private async System.Threading.Tasks.Task MostrarRuta(string ruta, int? solicitud = null)
     {
-        int secuencia = ++_secuenciaRuta;
+        int secuencia = solicitud ?? ++_secuenciaRuta;
         _rutaActual = ruta;
         var (modo, icono) = PreviewRouter.Clasificar(ruta);
         if (modo == ModoVista.Tarjeta && !File.Exists(ruta) && !Directory.Exists(ruta))

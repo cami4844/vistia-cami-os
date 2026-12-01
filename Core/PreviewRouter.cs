@@ -8,7 +8,7 @@ namespace Vistia.Core;
 public enum ModoVista
 {
     ImagenNativa, ImagenWeb, ImagenExtendida, Media, Pdf, Html, Texto, Markdown,
-    Docx, Hoja, Presentacion, Zip, Modelo3d, Fuente, Carpeta, Tarjeta, Psd
+    Docx, Hoja, Presentacion, Zip, Modelo3d, Fuente, Carpeta, Tarjeta, Psd, Sqlite
 }
 
 /// <summary>Clasifica un archivo en un modo de vista y entrega sus metadatos.</summary>
@@ -26,7 +26,7 @@ public static class PreviewRouter
         ".heic", ".heif", ".hif", ".jxl", ".dng", ".cr2", ".cr3", ".crw", ".nef", ".nrw",
         ".arw", ".srf", ".sr2", ".orf", ".rw2", ".raf", ".pef", ".raw", ".erf", ".kdc",
         ".jp2", ".j2k", ".jpf", ".jpx", ".j2c", ".qoi", ".tga", ".dds", ".exr", ".hdr",
-        ".psb", ".xcf", ".ai", ".eps", ".epsf", ".ps"
+        ".psb", ".xcf", ".xbm", ".xpm", ".ai", ".eps", ".epsf", ".ps"
     };
 
     private static readonly HashSet<string> Media = new(StringComparer.OrdinalIgnoreCase)
@@ -42,7 +42,8 @@ public static class PreviewRouter
     private static readonly HashSet<string> Texto = new(StringComparer.OrdinalIgnoreCase)
     {
         ".txt", ".log", ".json", ".xml", ".yml", ".yaml", ".toml", ".ini", ".cfg", ".conf", ".inf",
-        ".properties", ".env", ".reg", ".url",
+        ".properties", ".env", ".reg", ".url", ".webmanifest", ".config", ".props", ".targets",
+        ".globalconfig", ".source", ".ppd",
         ".ps1", ".psm1", ".bat", ".cmd", ".sh", ".bash",
         ".py", ".pyw", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".ino",
         ".css", ".scss", ".less", ".vue", ".svelte",
@@ -63,7 +64,13 @@ public static class PreviewRouter
         { ".ttf", ".otf", ".woff", ".woff2", ".ttc" };
 
     private static readonly HashSet<string> Hoja = new(StringComparer.OrdinalIgnoreCase)
-        { ".xlsx", ".xlsm", ".xlsb", ".xls", ".csv", ".tsv", ".ods" };
+        { ".xlsx", ".xlsm", ".xlsb", ".xls", ".csv", ".tsv", ".tab", ".ods" };
+
+    private static readonly HashSet<string> SqliteExt = new(StringComparer.OrdinalIgnoreCase)
+        { ".db", ".sqlite", ".sqlite3", ".s3db" };
+
+    private static readonly HashSet<string> TextoDotfiles = new(StringComparer.OrdinalIgnoreCase)
+        { ".gitignore", ".gitattributes", ".editorconfig", ".env", ".env.example", "Dockerfile", "Makefile", "LICENSE", "NOTICE" };
 
     private static readonly HashSet<string> Docx = new(StringComparer.OrdinalIgnoreCase)
         { ".docx", ".docm", ".dotx", ".dotm" };
@@ -81,6 +88,8 @@ public static class PreviewRouter
         catch { }
 
         string ext = (Path.GetExtension(ruta) ?? "").ToLowerInvariant();
+        string nombre = Path.GetFileName(ruta);
+        if (TextoDotfiles.Contains(nombre)) return (ModoVista.Texto, "texto");
 
         if (ImgNativa.Contains(ext)) return (ModoVista.ImagenNativa, "imagen");
         if (ImgWeb.Contains(ext)) return (ModoVista.ImagenWeb, "imagen");
@@ -93,15 +102,37 @@ public static class PreviewRouter
         if (Docx.Contains(ext)) return (ModoVista.Docx, "documento");
         if (Hoja.Contains(ext)) return (ModoVista.Hoja, "hoja");
         if (Presentacion.Contains(ext)) return (ModoVista.Presentacion, "presentacion");
+        if (SqliteExt.Contains(ext)) return (ModoVista.Sqlite, "hoja");
         if (ext == ".zip" || ext == ".jar" || ext == ".apk" || ext == ".whl" || ext == ".vsix" || ext == ".xpi" || ext == ".docm" || ext == ".xlsm" || ext == ".cbz" || ext == ".epub" || ext == ".mcpack" || ext == ".mcaddon" || ext == ".mcworld" || ext == ".mctemplate")
             return (ModoVista.Zip, "comprimido");
         if (Modelo3d.Contains(ext)) return (ModoVista.Modelo3d, "modelo");
         if (Fuente.Contains(ext)) return (ModoVista.Fuente, "fuente");
         if (Texto.Contains(ext)) return (ModoVista.Texto, "texto");
 
-        // Sin extensión conocida: oler el contenido
+        // Sin extensión conocida o con sufijo raro: detectar por firma real.
+        var firma = DetectarPorFirma(ruta);
+        if (firma.HasValue) return firma.Value;
         if (PareceTexto(ruta)) return (ModoVista.Texto, "texto");
         return (ModoVista.Tarjeta, "archivo");
+    }
+
+    private static (ModoVista modo, string icono)? DetectarPorFirma(string ruta)
+    {
+        try
+        {
+            using var fs = new FileStream(ruta, FileMode.Open, FileAccess.Read, FileShare.Read);
+            byte[] b = new byte[16];
+            int n = fs.Read(b, 0, b.Length);
+            if (n >= 8 && b[0] == 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47) return (ModoVista.ImagenNativa, "imagen");
+            if (n >= 3 && b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF) return (ModoVista.ImagenNativa, "imagen");
+            if (n >= 6 && b[0] == 'G' && b[1] == 'I' && b[2] == 'F' && b[3] == '8') return (ModoVista.ImagenWeb, "imagen");
+            if (n >= 4 && b[0] == '%' && b[1] == 'P' && b[2] == 'D' && b[3] == 'F') return (ModoVista.Pdf, "pdf");
+            if (n >= 4 && b[0] == 'P' && b[1] == 'K' && (b[3] == 3 || b[3] == 4 || b[3] == 5 || b[3] == 6 || b[3] == 7 || b[3] == 8)) return (ModoVista.Zip, "comprimido");
+            if (n >= 12 && b[4] == 'f' && b[5] == 't' && b[6] == 'y' && b[7] == 'p') return (ModoVista.Media, "video");
+            if (n == 16 && b[0] == 'S' && b[1] == 'Q' && b[2] == 'L' && b[3] == 'i' && b[4] == 't' && b[5] == 'e') return (ModoVista.Sqlite, "hoja");
+        }
+        catch { }
+        return null;
     }
 
     /// <summary>¿El archivo parece texto plano? (sin bytes nulos, mayoría imprimible)</summary>

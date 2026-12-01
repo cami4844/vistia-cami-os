@@ -12,7 +12,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>icon.ico</ApplicationIcon>
-    <Version>1.0.1</Version>
+    <Version>1.0.7</Version>
     <AssemblyTitle>Vistia</AssemblyTitle>
     <Product>Vistia</Product>
     <Company>Cami-OS</Company>
@@ -24,6 +24,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.0" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.*" />
     <PackageReference Include="Magick.NET-Q16-x64" Version="15.1.0" />
   </ItemGroup>

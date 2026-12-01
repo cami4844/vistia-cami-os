@@ -26,6 +26,7 @@ public partial class PreviewWindow : Window
     private double _escala = 1.0;
     private int _versionNavegacion;
     private bool _navegado;
+    private bool _navegacionCancelada;
     private bool _fijado;
     private bool _vistaAlterna;
     private bool _dividiendo;
@@ -105,16 +106,82 @@ public partial class PreviewWindow : Window
         nucleo.Settings.IsStatusBarEnabled = false;
         nucleo.Settings.IsZoomControlEnabled = false;
         nucleo.Settings.AreDevToolsEnabled = false;
-        nucleo.NewWindowRequested += (_, e) => { e.Handled = true; }; // nunca abrir ventanas
+        nucleo.NewWindowRequested += NuevaVentanaSolicitada;
         nucleo.WebMessageReceived += MensajeDelVisor;
-        nucleo.NavigationStarting += (_, e) =>
-            ServidorAssets.Registrar("NAV-INICIO " + e.Uri);
-        nucleo.NavigationCompleted += (_, e) =>
+        nucleo.NavigationStarting += NavegacionIniciada;
+        nucleo.NavigationCompleted += NavegacionCompletada;
+        nucleo.ProcessFailed += ProcesoNavegadorFallido;
+        AplicarTema();
+    }
+
+    private static bool EsUrlVisor(string? direccion)
+    {
+        return Uri.TryCreate(direccion, UriKind.Absolute, out var uri) &&
+               uri.Scheme == Uri.UriSchemeHttps &&
+               string.Equals(uri.Host, "vistia.local", StringComparison.OrdinalIgnoreCase) &&
+               string.Equals(uri.AbsolutePath, "/viewer.html", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void NavegacionIniciada(object? s, Microsoft.Web.WebView2.Core.CoreWebView2NavigationStartingEventArgs e)
+    {
+        ServidorAssets.Registrar("NAV-INICIO " + e.Uri);
+        if (!EsUrlVisor(e.Uri))
         {
-            ServidorAssets.Registrar("NAV-FIN ok=" + e.IsSuccess + " " + (e.IsSuccess ? "" : e.WebErrorStatus));
-            if (e.IsSuccess) _navegado = true; // el visor queda cargado: los siguientes estados van por mensaje
-        };
-        Web.DefaultBackgroundColor = System.Drawing.Color.Transparent;
+            // Un enlace dentro de Markdown/HTML no debe sustituir el visor: eso
+            // dejaba una página externa o una superficie negra sin canal de estado.
+            e.Cancel = true;
+            _navegacionCancelada = true;
+            ServidorAssets.Registrar("NAV-EXTERNA cancelada; se conserva el visor");
+            AbrirEnlaceExterno(e.Uri);
+            return;
+        }
+        _navegacionCancelada = false;
+        _navegado = false;
+        Cargando.Text = "Cargando vista...";
+        Cargando.Visibility = Visibility.Visible;
+    }
+
+    private void NavegacionCompletada(object? s, Microsoft.Web.WebView2.Core.CoreWebView2NavigationCompletedEventArgs e)
+    {
+        ServidorAssets.Registrar("NAV-FIN ok=" + e.IsSuccess + " " + (e.IsSuccess ? "" : e.WebErrorStatus));
+        if (_navegacionCancelada)
+        {
+            _navegacionCancelada = false;
+            return;
+        }
+        _navegado = e.IsSuccess && EsUrlVisor(Web.Source?.AbsoluteUri);
+        if (!_navegado && _vistaRealMostrada)
+        {
+            Cargando.Text = "No se pudo cargar el visor. Cierra y vuelve a abrir la vista.";
+            Cargando.Visibility = Visibility.Visible;
+        }
+    }
+
+    private void ProcesoNavegadorFallido(object? s, Microsoft.Web.WebView2.Core.CoreWebView2ProcessFailedEventArgs e)
+    {
+        ServidorAssets.Registrar("WEBVIEW-PROCESO fallo=" + e.ProcessFailedKind);
+        _navegado = false;
+        // Cerrar fuerza al controlador a liberar esta instancia. La siguiente
+        // apertura crea WebView2 de nuevo en vez de reutilizar un proceso muerto.
+        try { if (IsLoaded) Close(); } catch { }
+    }
+
+    private void NuevaVentanaSolicitada(object? s, Microsoft.Web.WebView2.Core.CoreWebView2NewWindowRequestedEventArgs e)
+    {
+        e.Handled = true;
+        AbrirEnlaceExterno(e.Uri);
+    }
+
+    private static void AbrirEnlaceExterno(string? direccion)
+    {
+        try
+        {
+            if (!Uri.TryCreate(direccion, UriKind.Absolute, out var uri) ||
+                (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) ||
+                string.Equals(uri.Host, "vistia.local", StringComparison.OrdinalIgnoreCase)) return;
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true });
+        }
+        catch (Exception ex) { ServidorAssets.Registrar("ENLACE externo: " + ex.Message); }
     }
 
     private void MensajeDelVisor(object? s, Microsoft.Web.WebView2.Core.CoreWebView2WebMessageReceivedEventArgs e)
@@ -127,6 +194,7 @@ public partial class PreviewWindow : Window
             switch (cmd)
             {
                 case "listo":
+                    Cargando.Text = "Cargando vista...";
                     Cargando.Visibility = Visibility.Hidden;
                     ServidorAssets.Registrar("LISTO");
                     break;
@@ -178,9 +246,14 @@ public partial class PreviewWindow : Window
     {
         try
         {
+            if (!_navegado || Web.CoreWebView2 == null)
+            {
+                ServidorAssets.Registrar("ESTADO-MSG omitido: el visor no está listo");
+                return;
+            }
             string json = _servidor.JsonActual;
             if (!string.IsNullOrEmpty(json))
-                Web.CoreWebView2?.PostWebMessageAsJson("{\"cmd\":\"estado\",\"estado\":" + json + "}");
+                Web.CoreWebView2.PostWebMessageAsJson("{\"cmd\":\"estado\",\"estado\":" + json + "}");
         }
         catch (Exception ex)
         {
@@ -208,6 +281,10 @@ public partial class PreviewWindow : Window
         var suave = new SolidColorBrush(oscuro ? Color.FromRgb(0xA8, 0x98, 0x86) : Color.FromRgb(0x7A, 0x6A, 0x5A));
         Marco.Background = papel;
         Background = papel; // sin transparencia: la ventana misma es el papel
+        Zona.Background = papel;
+        // Transparente en WebView2 puede quedar negro según el compositor/GPU.
+        // El color sólido también evita destellos mientras llega el primer frame.
+        Web.DefaultBackgroundColor = System.Drawing.Color.FromArgb(255, papel.Color.R, papel.Color.G, papel.Color.B);
         Marco.BorderBrush = new SolidColorBrush(Color.FromRgb(0xC0, 0x5A, 0x32));
         Barra.Background = barra;
         TNombre.Foreground = tinta;
@@ -276,7 +353,8 @@ public partial class PreviewWindow : Window
             }
             else
             {
-                Cargando.Visibility = Visibility.Collapsed;
+                Cargando.Text = "Cargando vista...";
+                Cargando.Visibility = Visibility.Visible;
                 _versionNavegacion++;
                 Web.CoreWebView2?.Navigate(ServidorAssets.Origen + $"/viewer.html?p={_versionNavegacion}");
             }
@@ -308,7 +386,7 @@ public partial class PreviewWindow : Window
         try
         {
             string json = await _servidor.EsperarJsonAsync();
-            if (id != _cargaId) return;
+            if (id != _cargaId || !_navegado) return;
             var nucleo = Web.CoreWebView2;
             try
             {
@@ -534,9 +612,9 @@ public partial class PreviewWindow : Window
     }
 
     // El gancho global recibe estas teclas aunque Word/PDF/WebView2 tenga el foco.
-    public void TeclaDesdeGancho(uint vk)
+    public void TeclaDesdeGancho(uint vk, bool combinacionEspacioV = false)
     {
-        if (EntradaTeclado.InteractivoEnVisor) return;
+        if (EntradaTeclado.TextoEnVisor || (!combinacionEspacioV && EntradaTeclado.InteractivoEnVisor)) return;
         if (vk == 0x20)
         {
             if (_fijado) AvisarQueEstaFijada();

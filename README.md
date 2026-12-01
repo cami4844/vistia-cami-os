@@ -4,14 +4,14 @@
 
 ## Descargar
 
-La release actual es **Vistia 1.0.1**:
+La release actual es **Vistia 1.0.7**:
 
 - Ejecutable: `Vistia.exe` para Windows x64.
 - Requiere **.NET 10 Desktop Runtime x64** y **WebView2 Evergreen**.
 - FFmpeg/ffprobe en `PATH` habilita remux y transcodificación. Los formatos directos siguen funcionando sin él.
 - Magick.NET, WebView2Loader y Ghostscript portátil se incluyen con sus licencias correspondientes.
 
-[Descargar Vistia 1.0.1](https://github.com/cami4844/vistia-cami-os/releases/tag/v1.0.1)
+[Descargar Vistia 1.0.7](https://github.com/cami4844/vistia-cami-os/releases/tag/v1.0.7)
 
 ## Uso rápido
 
@@ -74,8 +74,9 @@ La salida queda en `publish/Vistia.exe` con la carpeta `Assets`.
 
 - Compilación Release: **0 errores y 0 advertencias**.
 - Módulos propios JavaScript con sintaxis validada por `node --check`.
-- EXE y recursos instalados comparados con la publicación.
-- SHA-256 del ejecutable: `80F8C6329C208E3701A9E1269E330B1CF9B499A213A5016D4C2B0A52ECC1C029`.
+- Recursos publicados comparados con las fuentes: idénticos.
+- Ejecutable: **4.101.914 bytes**, versión **1.0.7.0**.
+- SHA-256 del ejecutable: `49B1B1D260A12BEF0A7BB9A1B3202D6E09A9628CD6A87462F53F89C7D0C412CB`.
 
 Cami realiza la validación funcional. Las pruebas de aceptación están en `CASOS_VISTIA.md`.
 

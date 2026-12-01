@@ -37,6 +37,9 @@ Estado: **en revisión**. No se marca como probado por el agente: Cami hace la p
 | A29 | Espacio+V tras un Espacio ya aceptado | No genera una segunda apertura/cierre ni deja la vista como empezó |
 | A30 | Soltar V y Espacio en distinto orden | Ninguna tecla queda atascada ni se escribe una V suelta |
 | A31 | Mantener V durante Espacio+V | La autorrepetición no escribe V ni repite la activación |
+| A32 | Espacio+V con botón enfocado | Activa/desactiva una sola vez sin ejecutar el botón ni exigir doble pulsación |
+| A33 | Espacio simple y luego V mantenida | No abre/cierra por Espacio y luego otra vez por V; solo corre la combinación |
+| A34 | Soltar V antes que Espacio | No escribe V, no repite la combinación y no deja teclas atascadas |
 
 ## B. Aperturas y navegación
 
@@ -99,16 +102,18 @@ Estado: **en revisión**. No se marca como probado por el agente: Cami hace la p
 | D06 | Abrir textura | Se abre desde la tabla ZIP sin extraer |
 | D07 | HTML/JS de un pack | Se lee como texto, nunca se ejecuta |
 | D08 | ZIP bomba/entrada enorme | Límite honesto sin disparar RAM |
-| D09 | Skin moderna 64×64 | UV y segunda capa |
-| D10 | Skin legacy 64×32 | UV y extremidades compatibles |
-| D11 | Skin HD escalada | Funciona como escalado entero |
-| D12 | Classic/Slim | Selector manual funcional |
+| D09 | Skin moderna 64×64 | Skinview3d muestra UV, extremidades y segunda capa correctas |
+| D10 | Skin legacy 64×32 | Skinview3d aplica el modelo legacy sin estirar texturas |
+| D11 | Skin HD escalada | Escala entera y píxeles nítidos con el visor especializado |
+| D12 | Classic/Slim | Detección automática inicial y cambio manual correcto |
 | D13 | Segunda capa | Se puede mostrar/ocultar |
 | D14 | Caminar/girar | Animación y órbita responden |
 | D15 | Plano/3D | Cambia sin perder la imagen original |
 | D16 | PNG cuadrado cualquiera | No se reclasifica automáticamente como skin |
 | D17 | Skin dentro de pack | Botón Minecraft abre el visor correcto |
 | D18 | Mundo | No promete render del terreno ni LevelDB |
+| D19 | Dependencia Skinview3d | Bundle local 3.4.2, sin internet y con licencias/procedencia |
+| D20 | Brillo de skins | Iluminación global 1.8 y cámara 0.85; colores visibles sin cambiar textura |
 
 ## E. Formatos, recursos y seguridad
 
@@ -128,6 +133,10 @@ Estado: **en revisión**. No se marca como probado por el agente: Cami hace la p
 | E12 | Mensajes del host | `cmd` exacto y esquema validado |
 | E13 | Nombre `../` en ZIP | Solo texto, nunca ruta física |
 | E14 | Archivo corrupto | Tarjeta de error, sin crash ni contenido anterior |
+| E15 | XBM/XPM/TAB/Webmanifest/config | Imagen Magick, tabla o texto según el formato |
+| E16 | SQLite DB/SQLITE/SQLITE3/S3DB | Tablas, columnas, conteo y páginas de 100 en solo lectura |
+| E17 | Extensión rara/ausente | Firma real abre PNG/JPEG/GIF/PDF/ZIP/MP4/SQLite compatibles |
+| E18 | Binario sin estructura conocida | Tarjeta honesta; no se fuerza contenido criptográfico ni ejecutable |
 
 ## F. Ventana, bandeja y estado
 
@@ -149,7 +158,7 @@ Estado: **en revisión**. No se marca como probado por el agente: Cami hace la p
 | F14 | Bandeja en segundo plano | Espacio sigue funcionando al prender Windows |
 | F15 | Segunda ejecución | Despierta la instancia existente sin duplicados |
 | F16 | Cambiar tema | No reinicia archivo ni audio |
-| F17 | Versión | Muestra Vistia 1.0.1 correctamente |
+| F17 | Versión | Muestra Vistia 1.0.7 correctamente |
 | F18 | Reiniciar desde bandeja/Inicio | Espera al proceso anterior, conserva configuración y no duplica instancias |
 | F19 | Salir | Libera gancho por `user32.PostThreadMessage`, mutex e icono sin excepción |
 | F20 | Pausar desde Inicio y abrir bandeja | Ambos muestran el mismo estado y Reanudar funciona a la primera |
@@ -161,12 +170,21 @@ Estado: **en revisión**. No se marca como probado por el agente: Cami hace la p
 | F26 | Abrir desde bandeja/otra app | La vista aparece al frente y con foco sin exigir otra acción manual |
 | F27 | Cierre automático tras F26 | Al salir de una vista no fijada se cierra igual que antes |
 | F28 | Menú Vistia | Fondo tinta, texto legible, selección terracota y esquinas redondeadas |
+| F29 | 30 aperturas seguidas | La selección sigue respondiendo; no aparecen esperas COM acumuladas |
+| F30 | Reiniciar tras esas aperturas | La instancia anterior termina y la nueva activa correctamente |
+| F31 | Salida/reinicio en registro | No aparece `ObjectDisposedException` en `WaitOne` ni `REINICIO cancelado` |
+| F32 | Selección actual fallida | No abre una ruta o carpeta anterior como si fuera el archivo elegido |
+| F33 | Escritorio sin icono seleccionado | No abre Desktop como sustituto; con icono abre exactamente ese archivo/carpeta |
+| F34 | Alt+F4 y nueva apertura | La ventana cerrada se libera y la siguiente crea un visor nuevo |
+| F35 | Enlace externo en Markdown/HTML | Se abre fuera de Vistia y no reemplaza ni rompe el visor local |
+| F36 | Estado grande o lento | La espera no bloquea WebView2; 202 se reintenta y los errores quedan visibles |
+| F37 | Aperturas rápidas durante inicialización | La ruta capturada más reciente gana; ningún índice viejo abre otro archivo |
 
 ## G. Identidad Vistia
 
 | ID | Caso | Resultado esperado |
 |---|---|---|
-| G01 | Ejecutable y metadatos | `Vistia.exe`, Producto Vistia, Empresa Cami-OS, versión 1.0.1.0 |
+| G01 | Ejecutable y metadatos | `Vistia.exe`, Producto Vistia, Empresa Cami-OS, versión 1.0.7.0 |
 | G02 | Icono en ventanas/bandeja | V terracota legible, sin icono anterior |
 | G03 | Icono en barra de tareas/Administrador | Usa el ICO embebido del EXE |
 | G04 | Acceso de inicio | `Vistia.lnk` apunta al nuevo EXE y muestra su icono |

@@ -83,9 +83,15 @@ function categoria(ext) {
 
 // ---------- visores ----------
 
-function visorImagen(estado) {
+async function visorImagen(estado) {
     pantalla.innerHTML = '<div class="v-imagen"><img alt=""></div>';
-    pantalla.querySelector('img').src = estado.src || origen(estado);
+    const imagen = pantalla.querySelector('img');
+    await new Promise((resolve, reject) => {
+        imagen.onload = () => resolve();
+        imagen.onerror = () => reject(new Error('No se pudo decodificar la imagen'));
+        imagen.src = estado.src || origen(estado);
+        if (imagen.complete && imagen.naturalWidth > 0) resolve();
+    });
 }
 
 async function visorMedia(estado, seguir = () => true) {
@@ -308,6 +314,61 @@ async function visorHoja(estado, seguir = () => true) {
     });
 }
 
+async function visorSqlite(estado, seguir = () => true) {
+    pantalla.innerHTML = '<div class="v-sqlite"><div class="sqlite-tabs"></div><div class="sqlite-meta"></div><div class="sqlite-contenido"></div><div class="sqlite-pagina"><button type="button" class="sqlite-prev">Anterior</button><button type="button" class="sqlite-next">Siguiente</button></div></div>';
+    const tabs = pantalla.querySelector('.sqlite-tabs');
+    const meta = pantalla.querySelector('.sqlite-meta');
+    const contenido = pantalla.querySelector('.sqlite-contenido');
+    const prev = pantalla.querySelector('.sqlite-prev');
+    const next = pantalla.querySelector('.sqlite-next');
+    let actual = 0, offset = 0, ticket = 0;
+    if (!(estado.tablas || []).length) {
+        meta.textContent = 'No hay tablas ni vistas para mostrar';
+        prev.hidden = next.hidden = true;
+        return;
+    }
+    async function cargar(indice, inicio) {
+        const propio = ++ticket;
+        actual = indice;
+        offset = Math.max(0, inicio);
+        tabs.querySelectorAll('button').forEach((b, i) => b.classList.toggle('activa', i === actual));
+        meta.textContent = 'Cargando tabla…';
+        contenido.innerHTML = '';
+        try {
+            const r = await fetch('/sqlite-tabla?id=' + encodeURIComponent(estado.archivoId || '') + '&i=' + actual + '&offset=' + offset, { cache: 'no-store' });
+            if (!r.ok) throw new Error(await r.text());
+            const datos = await r.json();
+            if (!seguir() || propio !== ticket) return;
+            let html = '<table class="hoja-tabla"><thead><tr>';
+            for (const c of datos.columnas) html += '<th>' + escapar(c) + '</th>';
+            html += '</tr></thead><tbody>';
+            for (const fila of datos.filas) {
+                html += '<tr>';
+                for (const valor of fila) html += '<td>' + escapar(valor == null ? '' : String(valor)) + '</td>';
+                html += '</tr>';
+            }
+            contenido.innerHTML = html + '</tbody></table>';
+            const desde = datos.total === 0 ? 0 : offset + 1;
+            const hasta = Math.min(datos.total, offset + datos.filas.length);
+            meta.textContent = datos.nombre + ' · ' + datos.total.toLocaleString('es') + ' filas · ' + desde + '–' + hasta;
+            prev.disabled = offset <= 0;
+            next.disabled = offset + datos.limite >= datos.total;
+        } catch (error) {
+            if (propio === ticket && seguir()) meta.textContent = 'No se pudo leer la tabla: ' + (error?.message || error);
+        }
+    }
+    estado.tablas.forEach((tabla, i) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = tabla.n;
+        b.addEventListener('click', () => cargar(i, 0));
+        tabs.appendChild(b);
+    });
+    prev.addEventListener('click', () => cargar(actual, offset - 100));
+    next.addEventListener('click', () => cargar(actual, offset + 100));
+    await cargar(0, 0);
+}
+
 async function visorPptx(estado) {
     // visor propio: texto de todas las láminas al instante (parser C#)
     if (estado.laminas && estado.laminas.length) {
@@ -483,6 +544,7 @@ function ejecutarVista(accion, estado) {
     }).catch(e => {
         if (estado && estado !== estadoActual) return;
         tarjetaError(estado || estadoActual || { modo: '?' }, e);
+        avisarListo();
         try { window.chrome?.webview?.postMessage({ cmd: 'jserror', msg: String(e && e.message || e) }); } catch (_) { }
     });
 }
@@ -531,7 +593,7 @@ async function mostrarEstado(estado) {
         }
     }
     switch (estado.modo) {
-        case 'imagenweb': visorImagen(estado); break;
+        case 'imagenweb': await visorImagen(estado); break;
         case 'media': await visorMedia(estado, seguir); break;
         case 'skin': { const m = await import('/app/skin.js'); if (!seguir()) return; await m.initSkin(estado, pantalla, seguir); break; }
         case 'pdf': visorPdf(estado); break;
@@ -540,6 +602,7 @@ async function mostrarEstado(estado) {
         case 'markdown': await visorMarkdown(estado, seguir); break;
         case 'docx': await visorDocx(estado); break;
         case 'hoja': await visorHoja(estado, seguir); break;
+        case 'sqlite': await visorSqlite(estado, seguir); break;
         case 'presentacion': await visorPptx(estado); break;
         case 'zip': await visorZip(estado, seguir); break;
         case 'carpeta': visorCarpeta(estado); break;
@@ -558,11 +621,25 @@ window.__vistia = Object.freeze({
 });
 
 // ---------- principal ----------
+async function obtenerEstadoInicial() {
+    // 202 significa que C# aún prepara el estado: esperar SIN bloquear WebView2.
+    for (let intento = 0; intento < 1200; intento++) {
+        const respuesta = await fetch('/estado.json', { cache: 'no-store' });
+        if (respuesta.status === 202) { await esperar(50); continue; }
+        if (!respuesta.ok) throw new Error('No se pudo obtener el archivo (HTTP ' + respuesta.status + ')');
+        return await respuesta.json();
+    }
+    throw new Error('La preparación tardó demasiado; vuelve a abrir la vista');
+}
+
 (async () => {
     try {
-        const estado = await (await fetch('/estado.json', { cache: 'no-store' })).json();
-        estadoActual = estado;
-        await mostrarEstado(estado);
+        const estado = await obtenerEstadoInicial();
+        // Si el host envió un estado nuevo durante la espera, ese mensaje manda.
+        if (estadoActual === null) {
+            estadoActual = estado;
+            await mostrarEstado(estado);
+        }
     } catch (err) {
         tarjetaError({ modo: '?' }, err);
     }

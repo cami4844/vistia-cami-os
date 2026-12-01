@@ -24,8 +24,9 @@
                            RenderOptions.BitmapScalingMode="HighQuality"/>
                     <wv2:WebView2 x:Name="Web" Visibility="Collapsed"
                                   HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
-                    <TextBlock x:Name="Cargando" Text="Cargando..." HorizontalAlignment="Center"
-                               VerticalAlignment="Center" Visibility="Hidden"/>
+                    <TextBlock x:Name="Cargando" Text="Cargando vista..." HorizontalAlignment="Center"
+                               VerticalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
+                               Margin="28" Visibility="Hidden"/>
                 </Grid>
 
                 <Border x:Name="Barra" Grid.Row="1" Padding="12,7,10,8"

@@ -1,25 +1,38 @@
-# Vistia 1.0.1
+# Vistia 1.0.7
 
-Primera release pública de **Vistia · Powered by Cami-OS**.
+Versión definitiva de **Vistia · Powered by Cami-OS**.
 
-## Novedades
+## Correcciones
 
-- Nueva identidad Vistia, ejecutable e icono multi-tamaño.
-- Presentación Win32 al frente y con foco aunque la aplicación esté en bandeja.
-- Menú de iconos ocultos redondeado con colores tinta/terracota.
-- Menú completo: abrir, última vista, fijar, pausa, tema, autoinicio, registro, reinicio y salida.
-- Activación con Espacio, doble espacio y Espacio+V, protegiendo escritura e IME.
-- Reproductor propio con caché de 5 GB y corrección de videos A→B.
-- Fijado consistente durante pantalla completa.
-- Reinicio sin duplicar procesos.
-- PDF y documentos a altura completa.
-- Visores de imagen, video, audio, PDF, Office, HTML, código, Minecraft, ZIP, fuentes y 3D.
+- Espacio+V activa y desactiva una sola vez, incluso con un botón enfocado.
+- Espacio simple actúa al soltar para no competir con la combinación.
+- Se protegen texto, IME, pausa, autorrepetición y eventos inyectados.
+- Una selección vacía ya no abre la carpeta actual ni una ruta anterior.
+- El escritorio abre el icono realmente seleccionado.
+- UI Automation se intenta antes que COM; Shell queda como fallback limitado.
+- Las aperturas rápidas conservan la ruta y la secuencia correctas.
+- Alt+F4 y los fallos de WebView2 liberan la instancia para recrearla.
+- Fondo sólido, carga visible y errores honestos en el visor.
+- El estado lento responde 202 sin bloquear el hilo visual.
+- Los enlaces externos ya no sustituyen el visor local.
+- Las imágenes web confirman carga o muestran error.
 
-## Verificación
+## Conservado de 1.0.2–1.0.4
 
-- Compilación: 0 errores y 0 advertencias.
-- JavaScript propio: sintaxis válida con `node --check`.
-- Ejecutable: 3.798.509 bytes, versión 1.0.1.0.
-- SHA-256 de `Vistia.exe`: `80F8C6329C208E3701A9E1269E330B1CF9B499A213A5016D4C2B0A52ECC1C029`.
+- Skinview3d oficial 3.4.2, brillo global 1.8 y luz de cámara 0.85.
+- XBM/XPM, TAB, configuraciones, dotfiles y detección por firma.
+- SQLite en solo lectura con tablas y páginas de 100.
+- Reproductor, conversión, documentos, 3D, Minecraft y comprimidos.
 
-La validación funcional corresponde a Cami. Requisitos y uso en README.md.
+## Verificación técnica
+
+- .NET SDK 10.0.404 y runtime 10.0.15, canal LTS activo.
+- WebView2 1.0.4370.26, última estable consultada en NuGet.
+- Compilación/publicación Release: 0 errores y 0 advertencias.
+- JavaScript propio validado con `node --check`.
+- Assets publicados idénticos a las fuentes.
+- Ejecutable: 4.101.914 bytes, FileVersion 1.0.7.0.
+- SHA-256: `49B1B1D260A12BEF0A7BB9A1B3202D6E09A9628CD6A87462F53F89C7D0C412CB`.
+
+La validación funcional y visual final corresponde a Cami. Los casos de aceptación
+están en `CASOS_VISTIA.md`, incluidos A32–A34 y F33–F37.
