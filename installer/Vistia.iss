@@ -1,6 +1,6 @@
-#define AppVersion "1.0.7"
-#define PublishDir "C:\Users\hrach\Documents\zcode-cami\vistia-source\Vistia\publish-1.0.7"
-#define OutputDir "C:\Users\hrach\Documents\zcode-cami"
+#define AppVersion "1.2.7"
+#define PublishDir "C:\Users\hrach\Documents\zcode-cami\vistia-source\release-1.2.7\Windows"
+#define OutputDir "C:\Users\hrach\Documents\zcode-cami\vistia-source\release-1.2.7"
 
 [Setup]
 AppId={{A5B5A1A2-76E0-4A59-967C-51A71A100700}
@@ -28,7 +28,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 CloseApplications=yes
 RestartApplications=no
 AppMutex=Vistia.InstanciaUnica
-VersionInfoVersion=1.0.7.0
+VersionInfoVersion=1.2.7.0
 VersionInfoCompany=Cami-OS
 VersionInfoDescription=Instalador de Vistia {#AppVersion}
 VersionInfoProductName=Vistia

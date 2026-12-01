@@ -22,6 +22,7 @@ public partial class App : Application
     private System.Windows.Forms.ToolStripMenuItem? _fijarItem;
     private System.Windows.Forms.ToolStripMenuItem? _ultimaItem;
     private System.Windows.Forms.ToolStripMenuItem? _autoinicioItem;
+    private System.Windows.Forms.ToolStripMenuItem? _temaItem;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -171,7 +172,7 @@ public partial class App : Application
         catch { _bandeja.Icon = System.Drawing.SystemIcons.Application; }
 
         var menu = new MenuVistia();
-        var titulo = new System.Windows.Forms.ToolStripMenuItem("Vistia 1.0.7 · Cami-OS") { Enabled = false };
+        var titulo = new System.Windows.Forms.ToolStripMenuItem("Vistia 1.2.7 · Cami-OS") { Enabled = false };
         titulo.Font = new System.Drawing.Font(menu.Font, System.Drawing.FontStyle.Bold);
         var abrir = new System.Windows.Forms.ToolStripMenuItem("Ventana de inicio");
         abrir.Click += (_, _) => MostrarInicio();
@@ -183,8 +184,8 @@ public partial class App : Application
         _fijarItem.Click += (_, _) => _controlador?.AlternarFijado();
         _pausaItem = new System.Windows.Forms.ToolStripMenuItem("Pausar activación") { CheckOnClick = true };
         _pausaItem.Click += (_, _) => EstablecerPausa(_pausaItem.Checked);
-        var tema = new System.Windows.Forms.ToolStripMenuItem("Tema claro/oscuro");
-        tema.Click += (_, _) => _controlador?.AlternarTema();
+        _temaItem = new System.Windows.Forms.ToolStripMenuItem("Tema");
+        _temaItem.Click += (_, _) => _controlador?.AlternarTema();
         _autoinicioItem = new System.Windows.Forms.ToolStripMenuItem("Iniciar con Windows") { CheckOnClick = true };
         _autoinicioItem.Click += (_, _) => EstablecerAutoinicio(_autoinicioItem.Checked);
         var registro = new System.Windows.Forms.ToolStripMenuItem("Abrir registro de diagnóstico");
@@ -202,7 +203,7 @@ public partial class App : Application
         menu.Items.Add(_fijarItem);
         menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
         menu.Items.Add(_pausaItem);
-        menu.Items.Add(tema);
+        menu.Items.Add(_temaItem);
         menu.Items.Add(_autoinicioItem);
         menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
         menu.Items.Add(registro);
@@ -228,6 +229,7 @@ public partial class App : Application
         }
         if (_ultimaItem != null) _ultimaItem.Enabled = !string.IsNullOrEmpty(_controlador?.RutaActual);
         if (_autoinicioItem != null) _autoinicioItem.Checked = _config.autoinicio;
+        if (_temaItem != null) _temaItem.Text = "Tema: " + (_config.tema == "auto" ? "automático (" + _config.TemaEfectivo + ")" : _config.tema);
     }
 
     /// <summary>Ventana de inicio: estado del servicio + probar un archivo sin el Explorador.</summary>

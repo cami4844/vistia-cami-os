@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>vistia</AssemblyName>
+    <RootNamespace>Vistia.Linux</RootNamespace>
+    <Version>1.2.7</Version>
+    <Company>Cami-OS</Company>
+    <Description>Vistia para Linux · Powered by Cami-OS</Description>
+    <ApplicationIcon>..\icon.ico</ApplicationIcon>
+    <RuntimeIdentifier>linux-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <MagickCopyNativeLinux>true</MagickCopyNativeLinux>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Vistia.Core\Vistia.Core.csproj" />
+    <PackageReference Include="Avalonia" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Controls.WebView" Version="12.1.2" />
+  </ItemGroup>
+  <Import Project="..\Vistia.Shared.UI\Vistia.Shared.UI.projitems" />
+</Project>

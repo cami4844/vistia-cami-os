@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <SharedGUID>6d28f0e2-ea5f-4b07-98db-e2f77ec26a61</SharedGUID>
+  </PropertyGroup>
+  <Import Project="Vistia.Shared.UI.projitems" Label="Shared" />
+</Project>

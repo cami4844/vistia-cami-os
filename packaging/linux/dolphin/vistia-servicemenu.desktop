@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Service
+ServiceTypes=KonqPopupMenu/Plugin
+MimeType=all/all;
+Actions=VistiaPreview;
+X-KDE-Priority=TopLevel
+
+[Desktop Action VistiaPreview]
+Name=Vista previa con Vistia
+Comment=Abrir la selección en Vistia
+Icon=document-preview
+Exec=vistia --preview %F

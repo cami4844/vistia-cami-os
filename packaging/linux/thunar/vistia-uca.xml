@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Combinar el elemento action con ~/.config/Thunar/uca.xml; no sustituir el archivo completo. -->
+<actions>
+  <action>
+    <icon>document-preview</icon>
+    <name>Vista previa con Vistia</name>
+    <command>vistia --preview %F</command>
+    <description>Abrir la selección en el visor local Vistia</description>
+    <patterns>*</patterns>
+    <directories/>
+    <audio-files/>
+    <image-files/>
+    <other-files/>
+    <text-files/>
+    <video-files/>
+  </action>
+</actions>

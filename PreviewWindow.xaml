@@ -6,11 +6,78 @@
         Title="Vistia" Icon="/Assets/logo_vistia.png"
         WindowStyle="None" AllowsTransparency="False" Background="#F7F1E7"
         ResizeMode="CanResize" ShowInTaskbar="True" ShowActivated="True"
-        MinWidth="420" MinHeight="320" Width="960" Height="640" Topmost="False">
+        MinWidth="480" MinHeight="340" Width="960" Height="640" Topmost="False">
     <shell:WindowChrome.WindowChrome>
         <shell:WindowChrome ResizeBorderThickness="6" CaptionHeight="12"
                             GlassFrameThickness="0" UseAeroCaptionButtons="False"/>
     </shell:WindowChrome.WindowChrome>
+    <Window.Resources>
+        <SolidColorBrush x:Key="BotonFondo" Color="#EFE6D8"/>
+        <SolidColorBrush x:Key="BotonTexto" Color="#2B241C"/>
+        <SolidColorBrush x:Key="BotonLinea" Color="#C9BBA6"/>
+        <SolidColorBrush x:Key="MenuFondo" Color="#F7F1E7"/>
+        <Style x:Key="BotonVistia" TargetType="Button">
+            <Setter Property="Background" Value="{DynamicResource BotonFondo}"/>
+            <Setter Property="Foreground" Value="{DynamicResource BotonTexto}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BotonLinea}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="11,5"/>
+            <Setter Property="Margin" Value="0,0,6,0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="SnapsToDevicePixels" Value="True"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Fondo" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="7" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Background" Value="#FFF0B3"/>
+                                <Setter Property="BorderBrush" Value="#FFC93C"/>
+                                <Setter Property="Foreground" Value="#2B241C"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter Property="Background" Value="#FFC93C"/>
+                                <Setter Property="Foreground" Value="#2B241C"/>
+                                <Setter TargetName="Fondo" Property="RenderTransform">
+                                    <Setter.Value><TranslateTransform Y="1"/></Setter.Value>
+                                </Setter>
+                            </Trigger>
+                            <Trigger Property="IsFocused" Value="True">
+                                <Setter Property="BorderBrush" Value="#FFC93C"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.45"/>
+                                <Setter Property="Cursor" Value="Arrow"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="BotonPrimario" TargetType="Button" BasedOn="{StaticResource BotonVistia}">
+            <Setter Property="Background" Value="#2B241C"/>
+            <Setter Property="Foreground" Value="#F7F1E7"/>
+            <Setter Property="BorderBrush" Value="#2B241C"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+        </Style>
+        <Style TargetType="ContextMenu">
+            <Setter Property="Background" Value="{DynamicResource MenuFondo}"/>
+            <Setter Property="BorderBrush" Value="#C05A32"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="5"/>
+            <Setter Property="HasDropShadow" Value="True"/>
+        </Style>
+        <Style TargetType="MenuItem">
+            <Setter Property="Foreground" Value="{DynamicResource BotonTexto}"/>
+            <Setter Property="Padding" Value="9,6"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+    </Window.Resources>
     <Grid>
         <Border x:Name="Marco" BorderThickness="1" BorderBrush="#C05A32">
             <Grid>
@@ -29,14 +96,14 @@
                                Margin="28" Visibility="Hidden"/>
                 </Grid>
 
-                <Border x:Name="Barra" Grid.Row="1" Padding="12,7,10,8"
+                <Border x:Name="Barra" Grid.Row="1" Padding="13,8,11,9"
                         MouseLeftButtonDown="Barra_Arrastrar" Cursor="SizeAll">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
-                        <DockPanel Grid.Row="0" Margin="0,0,0,6">
+                        <DockPanel Grid.Row="0" Margin="0,0,0,7">
                             <TextBlock x:Name="TPos" DockPanel.Dock="Right" FontSize="11" VerticalAlignment="Center" Margin="12,0,0,0"/>
                             <StackPanel Orientation="Vertical" VerticalAlignment="Center">
                                 <TextBlock x:Name="TNombre" FontFamily="Georgia" FontSize="14" FontWeight="Bold"
@@ -46,21 +113,43 @@
                             </StackPanel>
                         </DockPanel>
                         <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right">
-                            <Button x:Name="BFijar" Content="Fijar" Padding="10,4" Margin="0,0,6,0"
+                            <Button x:Name="BFijar" Content="Fijar" Style="{StaticResource BotonVistia}"
                                     ToolTip="Ctrl+F · Mantiene esta vista encima y bloquea el cierre hasta desfijar"
-                                    Click="Fijar_Click" Cursor="Hand"/>
-                            <Button x:Name="BInfo" Content="Info" Padding="10,4" Margin="0,0,6,0"
-                                    ToolTip="Ctrl+I · Ruta, tamaño, fechas y metadatos" Click="Info_Click" Cursor="Hand"/>
-                            <Button x:Name="BMinecraft" Content="Minecraft" Padding="10,4" Margin="0,0,6,0"
-                                    Visibility="Collapsed" ToolTip="Ver como posible skin 2D/3D animada" Click="Minecraft_Click" Cursor="Hand"/>
-                            <Button x:Name="BCodigo" Content="Código" Padding="10,4" Margin="0,0,6,0"
-                                    Visibility="Collapsed" ToolTip="Ver el código fuente" Click="Codigo_Click" Cursor="Hand"/>
-                            <Button x:Name="BDividir" Content="Dividir" Padding="10,4" Margin="0,0,6,0"
-                                    Visibility="Collapsed" ToolTip="Ver la página y su código a la vez" Click="Dividir_Click" Cursor="Hand"/>
-                            <Button x:Name="BAbrir" Content="Abrir" Padding="10,4" Margin="0,0,6,0"
-                                    Click="Abrir_Click" Cursor="Hand"/>
-                            <Button x:Name="BCerrar" Content="X" Padding="9,4"
-                                    Click="Cerrar_Click" Cursor="Hand"/>
+                                    Click="Fijar_Click"/>
+                            <Button x:Name="BInfo" Content="Información" Style="{StaticResource BotonVistia}"
+                                    ToolTip="Ctrl+I · Ruta, tamaño, fechas y metadatos" Click="Info_Click"/>
+                            <Button x:Name="BImagen" Content="Imagen" Style="{StaticResource BotonVistia}"
+                                    Visibility="Collapsed" ToolTip="Rotar, reflejar o restablecer sin modificar el original"
+                                    Click="MenuImagen_Click">
+                                <Button.ContextMenu>
+                                    <ContextMenu Placement="Bottom">
+                                        <MenuItem Header="Girar 90° a la izquierda" Click="RotarIzquierda_Click"/>
+                                        <MenuItem Header="Girar 90° a la derecha" Click="RotarDerecha_Click"/>
+                                        <Separator/>
+                                        <MenuItem x:Name="MIReflejoH" Header="Reflejar horizontal" IsCheckable="True" Click="ReflejarHorizontal_Click"/>
+                                        <MenuItem x:Name="MIReflejoV" Header="Reflejar vertical" IsCheckable="True" Click="ReflejarVertical_Click"/>
+                                        <Separator/>
+                                        <MenuItem x:Name="MIRestablecer" Header="Restablecer imagen" Click="RestablecerImagen_Click"/>
+                                    </ContextMenu>
+                                </Button.ContextMenu>
+                            </Button>
+                            <Button x:Name="BVista" Content="Vista" Style="{StaticResource BotonVistia}"
+                                    ToolTip="Presentación, código y tema" Click="MenuVista_Click">
+                                <Button.ContextMenu>
+                                    <ContextMenu Placement="Bottom">
+                                        <MenuItem x:Name="BCodigo" Header="Código" Visibility="Collapsed" Click="Codigo_Click"/>
+                                        <MenuItem x:Name="BDividir" Header="Dividir" Visibility="Collapsed" Click="Dividir_Click"/>
+                                        <MenuItem x:Name="BMinecraft" Header="Ver como skin de Minecraft" Visibility="Collapsed" Click="Minecraft_Click"/>
+                                        <Separator/>
+                                        <MenuItem x:Name="BTema" Header="Tema" Click="Tema_Click"/>
+                                        <MenuItem Header="Pantalla completa" Click="PantallaCompleta_Click"/>
+                                    </ContextMenu>
+                                </Button.ContextMenu>
+                            </Button>
+                            <Button x:Name="BAbrir" Content="Abrir externo" Style="{StaticResource BotonPrimario}"
+                                    ToolTip="Abrir con la aplicación predeterminada" Click="Abrir_Click"/>
+                            <Button x:Name="BCerrar" Content="Cerrar" Style="{StaticResource BotonVistia}"
+                                    Margin="0" Click="Cerrar_Click"/>
                         </StackPanel>
                     </Grid>
                 </Border>

@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Vistia
+GenericName=Visor universal de archivos
+Comment=Vista previa local, rápida y privada
+Exec=vistia --preview %F
+Icon=vistia
+Terminal=false
+StartupNotify=true
+Categories=Utility;Graphics;Office;Viewer;
+Keywords=preview;viewer;vista previa;archivos;
+X-GNOME-UsesNotifications=false

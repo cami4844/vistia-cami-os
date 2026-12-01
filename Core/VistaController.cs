@@ -26,6 +26,8 @@ public sealed class VistaController
     private string _rutaActual = "";
     private IntPtr _hwndOrigen;
     private bool _navegable;
+    private readonly Stack<string> _historialCarpetas = new();
+    private bool _navegacionInterna;
 
     public VistaController(Config config, ServidorAssets servidor)
     {
@@ -233,12 +235,13 @@ public sealed class VistaController
         {
             var (modo, _) = PreviewRouter.Clasificar("a." + ext);
             if (modo == ModoVista.ImagenNativa) modo = ModoVista.ImagenWeb; // interno: por el visor web
-            if (modo == ModoVista.Zip || modo == ModoVista.Carpeta) modo = ModoVista.Tarjeta;
+            if (modo == ModoVista.Html) modo = ModoVista.Texto;
+            if (modo is ModoVista.Zip or ModoVista.Carpeta or ModoVista.Sqlite or ModoVista.ImagenExtendida) modo = ModoVista.Tarjeta;
             string esc(string s) => JsonEncoderEscape.Escape(s);
             string modoJs = modo.ToString().ToLowerInvariant();
-            string json = "{\"modo\":\"" + modoJs + "\",\"ext\":\"" + esc(ext) + "\",\"nombre\":" + esc(nombre) +
+            string json = "{\"modo\":\"" + modoJs + "\",\"ext\":" + esc(ext) + ",\"nombre\":" + esc(nombre) +
                           ",\"zipi\":" + indice + ",\"zipVolver\":1,\"zipNombre\":" + esc(Path.GetFileName(ruta)) +
-                          ",\"tema\":\"" + _config.tema + "\",\"autogiro\":" + (_config.autogiro ? "true" : "false") + "}";
+                          ",\"tema\":\"" + _config.TemaEfectivo + "\",\"autogiro\":" + (_config.autogiro ? "true" : "false") + "}";
             _servidor.EstablecerEstadoDirecto(json);
             _ventana.EnviarEstadoAhora();
             ServidorAssets.Registrar("ZIP-INTERNO i=" + indice + " ext=" + ext);
@@ -255,19 +258,49 @@ public sealed class VistaController
         string ruta = _rutaActual;
         if (_ventana == null || ruta == "" || !File.Exists(ruta)) return;
         var (modo, _) = PreviewRouter.Clasificar(ruta);
-        _servidor.EstablecerArchivo(ruta, modo, _config.tema, _config.autogiro);
+        _servidor.EstablecerArchivo(ruta, modo, _config.TemaEfectivo, _config.autogiro);
         _ = _ventana.EnviarEstadoJson();
         ServidorAssets.Registrar("ZIP-VOLVER");
     }
 
+    /// <summary>Abre un elemento de la carpeta visible sin salir de la ruta local.</summary>
+    public void CarpetaInterna(string nombre)
+    {
+        if (!Directory.Exists(_rutaActual) || string.IsNullOrWhiteSpace(nombre)) return;
+        try
+        {
+            string baseRuta = Path.GetFullPath(_rutaActual);
+            string destino = Path.GetFullPath(Path.Combine(baseRuta, nombre));
+            string prefijo = baseRuta.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            if (!destino.StartsWith(prefijo, StringComparison.OrdinalIgnoreCase)) return;
+            if (!File.Exists(destino) && !Directory.Exists(destino)) return;
+            _historialCarpetas.Push(baseRuta);
+            AbrirDestinoInterno(destino);
+        }
+        catch (Exception ex) { ServidorAssets.Registrar("CARPETA-INTERNA " + ex.Message); }
+    }
+
+    public void CarpetaVolver()
+    {
+        if (_historialCarpetas.Count == 0) return;
+        AbrirDestinoInterno(_historialCarpetas.Pop());
+    }
+
+    private void AbrirDestinoInterno(string destino)
+    {
+        string padre = Path.GetDirectoryName(destino) ?? destino;
+        _lista = ListarCarpeta(padre, incluirCarpetas: true);
+        _indice = _lista.FindIndex(r => string.Equals(r, destino, StringComparison.OrdinalIgnoreCase));
+        if (_indice < 0) { _lista.Insert(0, destino); _indice = 0; }
+        _navegable = true;
+        _navegacionInterna = true;
+        _ = AbrirEn(_indice);
+    }
+
     public void AlternarTema()
     {
-        _config.tema = _config.tema == "claro" ? "oscuro" : "claro";
-        _config.Guardar();
-        if (Visible && _rutaActual != "")
-        {
-            _ = MostrarRuta(_rutaActual);
-        }
+        _config.AlternarTema();
+        if (Visible && _rutaActual != "") _ = MostrarRuta(_rutaActual);
     }
 
     private System.Threading.Tasks.Task _inicializacion = System.Threading.Tasks.Task.CompletedTask;
@@ -323,6 +356,9 @@ public sealed class VistaController
     private async System.Threading.Tasks.Task MostrarRuta(string ruta, int? solicitud = null)
     {
         int secuencia = solicitud ?? ++_secuenciaRuta;
+        if (_navegacionInterna) _navegacionInterna = false;
+        else _historialCarpetas.Clear();
+        _servidor.VolverCarpeta = _historialCarpetas.Count > 0 && Directory.Exists(ruta);
         _rutaActual = ruta;
         var (modo, icono) = PreviewRouter.Clasificar(ruta);
         if (modo == ModoVista.Tarjeta && !File.Exists(ruta) && !Directory.Exists(ruta))
@@ -330,7 +366,7 @@ public sealed class VistaController
             // la lista se quedó vieja
             if (_navegable) { Navegar(_indice >= 0 ? 1 : 0); return; }
         }
-        _servidor.EstablecerArchivo(ruta, modo, _config.tema, _config.autogiro);
+        _servidor.EstablecerArchivo(ruta, modo, _config.TemaEfectivo, _config.autogiro);
         if (secuencia != _secuenciaRuta) return;
         _ventana!.MostrarArchivo(ruta, modo, icono, ruta, _indice, _lista.Count, _navegable);
         EstadoCambio?.Invoke();

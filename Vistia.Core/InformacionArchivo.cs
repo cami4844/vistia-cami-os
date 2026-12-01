@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
-using System.IO.Compression;
 using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
@@ -94,11 +93,13 @@ public static class InformacionArchivo
         {
             try
             {
-                using var zip = ZipFile.OpenRead(ruta);
-                campos.Add(("Entradas", zip.Entries.Count.ToString("N0")));
-                campos.Add(("Contenido sin comprimir", TamHumano(zip.Entries.Sum(e => e.Length))));
+                var listado = Contenedores.Listar(ruta);
+                campos.Add(("Entradas", listado.Total.ToString("N0") + (listado.TotalParcial ? " o más" : "")));
+                campos.Add(("Contenido sin comprimir", TamHumano(listado.Descomprimido)));
+                campos.Add(("Límite por entrada", TamHumano(Contenedores.MaximoEntradaBytes)));
+                if (listado.Inseguras > 0) campos.Add(("Entradas bloqueadas", listado.Inseguras.ToString("N0") + " con rutas inseguras"));
             }
-            catch { }
+            catch (Exception ex) { campos.Add(("Contenedor", "No se pudo leer: " + ex.Message)); }
         }
         return campos;
     }

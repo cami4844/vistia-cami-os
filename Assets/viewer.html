@@ -3,10 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self'; worker-src 'self' blob:; object-src 'none'; form-action 'none'; base-uri 'self'; frame-ancestors 'none'">
 <title>Vistia</title>
-<link rel="stylesheet" href="/css/tintero.css?v=107">
-<link rel="stylesheet" href="/css/media.css?v=107">
-<link rel="stylesheet" href="/css/minecraft.css?v=107">
+<link rel="stylesheet" href="/css/tintero.css?v=108">
+<link rel="stylesheet" href="/css/media.css?v=108">
+<link rel="stylesheet" href="/css/minecraft.css?v=108">
 <script src="/js/jszip.min.js"></script>
 <script src="/js/lodash.min.js"></script>
 <script src="/js/highlight.min.js"></script>
@@ -31,6 +32,7 @@
 </head>
 <body>
 <div id="volver" style="display:none"></div>
+<div id="compatibilidad" role="status" hidden></div>
 <div id="pantalla"></div>
 <script>
 window.addEventListener('error', function (e) {
@@ -40,8 +42,19 @@ window.addEventListener('unhandledrejection', function (e) {
     try { window.chrome && window.chrome.webview && window.chrome.webview.postMessage({ cmd: 'jserror', msg: String((e && e.reason) || e) }); } catch (err) { }
 });
 document.getElementById('volver').onclick = function () {
-    try { window.chrome && window.chrome.webview && window.chrome.webview.postMessage({ cmd: 'zip-volver' }); } catch (err) { }
+    const cmd = this.dataset.cmd || 'zip-volver';
+    try { window.chrome && window.chrome.webview && window.chrome.webview.postMessage({ cmd }); } catch (err) { }
 };
+document.addEventListener('click', function (ev) {
+    const enlace = ev.target && ev.target.closest ? ev.target.closest('a[href]') : null;
+    if (!enlace) return;
+    ev.preventDefault();
+    let destino;
+    try { destino = new URL(enlace.getAttribute('href'), location.href); } catch (e) { return; }
+    if (destino.protocol !== 'http:' && destino.protocol !== 'https:') return;
+    if (destino.origin === location.origin || destino.hostname === 'vistia.local') return;
+    try { window.chrome?.webview?.postMessage({ cmd: 'abrir-enlace', url: destino.href }); } catch (e) { }
+});
 function informarFocoInteractivo() {
     const a = document.activeElement;
     let interactivo = false;

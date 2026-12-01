@@ -1,14 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.IO.Compression;
 using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Media.Imaging;
 using Microsoft.Web.WebView2.Core;
-using Vistia.Core.Minecraft;
 
 namespace Vistia.Core;
 
@@ -24,6 +22,7 @@ public sealed class ServidorAssets
     private readonly string _raiz;
     private readonly ConversionMedia _media = new();
     private readonly MediaMiniaturas _motorMiniaturas = new();
+    private readonly GeneradorEstado _generador;
     private string _archivoActual = "";
     private ModoVista _modoActual = ModoVista.Tarjeta;
     private string _jsonActual = "{}";
@@ -33,6 +32,7 @@ public sealed class ServidorAssets
     private readonly Dictionary<int, byte[]> _miniaturas = new();
     private readonly Dictionary<int, string> _rutaMiniatura = new();
     private volatile bool _listo;
+    public bool VolverCarpeta { get; set; }
 
     private static readonly Dictionary<string, string> Tipos = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -59,28 +59,13 @@ public sealed class ServidorAssets
         [".otf"] = "font/otf",
     };
 
-    /// <summary>Registro de diagnóstico en %LOCALAPPDATA%\Vistia\registro.log</summary>
-    public static void Registrar(string linea)
-    {
-        try
-        {
-            string carpeta = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Vistia");
-            Directory.CreateDirectory(carpeta);
-            lock (_candadoLog)
-            {
-                File.AppendAllText(Path.Combine(carpeta, "registro.log"),
-                    DateTime.Now.ToString("HH:mm:ss.fff") + "  " + linea + Environment.NewLine);
-            }
-        }
-        catch { }
-    }
-
-    private static readonly object _candadoLog = new();
+    /// <summary>Compatibilidad con el adaptador Windows; el registro vive en el núcleo.</summary>
+    public static void Registrar(string linea) => Registro.Escribir(linea);
 
     public ServidorAssets(string raizAssets)
     {
         _raiz = Path.GetFullPath(raizAssets);
+        _generador = new GeneradorEstado(_media);
     }
 
     /// <summary>Nuevo archivo en vista: prepara contexto para /file y JSONs.</summary>
@@ -341,28 +326,23 @@ public sealed class ServidorAssets
                 Responder(e, Array.Empty<byte>(), "text/plain", 404);
                 return;
             }
-            using var fs = new FileStream(archivo, FileMode.Open, FileAccess.Read, FileShare.Read);
-            using var zip = new System.IO.Compression.ZipArchive(fs, System.IO.Compression.ZipArchiveMode.Read);
-            if (indice < 0 || indice >= zip.Entries.Count)
-            {
-                Responder(e, Array.Empty<byte>(), "text/plain", 404);
-                return;
-            }
-            var entrada = zip.Entries[indice];
-            if (entrada.Length > 64 * 1024 * 1024)
-            {
-                Responder(e, Encoding.UTF8.GetBytes("La entrada supera el límite de 64 MB para lectura directa"), "text/plain", 413);
-                return;
-            }
-            using var flujo = entrada.Open();
-            using var memoria = new MemoryStream();
-            flujo.CopyTo(memoria);
-            Responder(e, memoria.ToArray(), TipoPorExt("." + ext.TrimStart('.')));
+            byte[] datos = Contenedores.LeerEntrada(archivo, indice);
+            Responder(e, datos, TipoPorExt("." + ext.TrimStart('.')));
+        }
+        catch (FileNotFoundException ex)
+        {
+            Registrar("ZIPINTERNO " + ex.Message);
+            Responder(e, Encoding.UTF8.GetBytes(ex.Message), "text/plain", 404);
+        }
+        catch (InvalidDataException ex)
+        {
+            Registrar("ZIPINTERNO bloqueado " + ex.Message);
+            Responder(e, Encoding.UTF8.GetBytes(ex.Message), "text/plain", 413);
         }
         catch (Exception ex)
         {
             Registrar("ZIPINTERNO " + ex.Message);
-            Responder(e, Encoding.UTF8.GetBytes("error: " + ex.Message), "text/plain", 500);
+            Responder(e, Encoding.UTF8.GetBytes("No se pudo leer la entrada: " + ex.Message), "text/plain", 500);
         }
     }
 
@@ -507,7 +487,7 @@ public sealed class ServidorAssets
         var cabeceras = new List<(string, string)>
         {
             ("Cache-Control", "no-cache"),
-            ("Content-Security-Policy", "default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: data:; style-src 'self' 'unsafe-inline' data:; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob:; frame-src 'self' data: blob:; object-src 'none'; form-action 'none'; base-uri 'self'")
+            ("Content-Security-Policy", "default-src 'self'; script-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'none'; frame-src 'self'; object-src 'none'; form-action 'none'; base-uri 'self'; frame-ancestors 'none'")
         };
         ServirArchivoFisico(e, destino, TipoArchivo(destino), cabeceras);
     }
@@ -610,147 +590,11 @@ public sealed class ServidorAssets
         catch { return null; }
     }
 
-    private string GenerarJson(string ruta, ModoVista modo, string tema, bool autogiro)
-    {
-        string tipo = Path.GetExtension(ruta).TrimStart('.').ToLowerInvariant();
-        string nombre = Path.GetFileName(ruta);
-        string esc(string s) => JsonEncoderEscape.Escape(s);
-
-        if (modo == ModoVista.Carpeta)
+    private string GenerarJson(string ruta, ModoVista modo, string tema, bool autogiro) =>
+        _generador.Generar(ruta, modo, tema, autogiro, VolverCarpeta, (indice, origen) =>
         {
-            var items = new List<string>();
-            int thumbIdx = 0;
-            try
-            {
-                var entradas = new DirectoryInfo(ruta).EnumerateFileSystemInfos().Take(400).OrderBy(i => i.Name, StringComparer.OrdinalIgnoreCase).ToList();
-                foreach (var info in entradas)
-                {
-                    bool esCarpeta = info is DirectoryInfo;
-                    string ext = esCarpeta ? "" : Path.GetExtension(info.Name).TrimStart('.').ToLowerInvariant();
-                    string categoria = esCarpeta ? "carpeta" : Categoria(ext);
-                    string mini = "";
-                    if (!esCarpeta && Categoria(ext) == "imagen" && thumbIdx < 60)
-                    {
-                        lock (_candado) { _rutaMiniatura[thumbIdx] = info.FullName; }
-                        mini = $"/thumb/{thumbIdx}";
-                        thumbIdx++;
-                    }
-                    items.Add($"{{\"n\":{esc(info.Name)},\"cat\":\"{categoria}\",\"m\":{(esCarpeta ? "1" : "0")},\"t\":\"{mini}\"}}");
-                }
-            }
-            catch { }
-            return $"{{\"modo\":\"carpeta\",\"tema\":\"{tema}\",\"autogiro\":{(autogiro ? "true" : "false")},\"nombre\":{esc(nombre)},\"items\":[{string.Join(",", items)}]}}";
-        }
-
-        if (modo == ModoVista.Zip)
-        {
-            var filas = new List<string>();
-            long totalDes = 0, totalCom = 0; int count = 0; int indiceReal = -1;
-            try
-            {
-                using var zip = ZipFile.OpenRead(ruta);
-                foreach (var ent in zip.Entries)
-                {
-                    indiceReal++;
-                    if (count >= 1500) break;
-                    if (ent.FullName.EndsWith("/")) continue;
-                    totalDes += ent.Length; totalCom += ent.CompressedLength;
-                    string extInterna = Path.GetExtension(ent.FullName).TrimStart('.').ToLowerInvariant();
-                    filas.Add($"{{\"i\":{indiceReal},\"e\":{esc(extInterna)},\"n\":{esc(ent.FullName)},\"t\":{ent.Length},\"c\":{ent.CompressedLength}}}");
-                    count++;
-                }
-                int omitidas = Math.Max(0, zip.Entries.Count - count);
-                string mcJson = MinecraftPackageReader.LeerComoJson(ruta, tipo);
-                return $"{{\"modo\":\"zip\",\"tema\":\"{tema}\",\"nombre\":{esc(nombre)},\"total\":{zip.Entries.Count},\"omitidas\":{omitidas},\"des\":{totalDes},\"com\":{totalCom},\"filas\":[{string.Join(",", filas)}]{mcJson}}}";
-            }
-            catch (Exception ex)
-            {
-                return $"{{\"modo\":\"zip\",\"tema\":\"{tema}\",\"nombre\":{esc(nombre)},\"error\":{esc(ex.Message)}}}";
-            }
-        }
-
-        if (modo == ModoVista.ImagenExtendida)
-        {
-            if (tipo == "ai" && ImagenesAvanzadas.EsPdfCompatible(ruta))
-                return $"{{\"modo\":\"pdf\",\"tema\":\"{tema}\",\"nombre\":{esc(nombre)},\"ext\":\"ai\"}}";
-            var imagen = ImagenesAvanzadas.Convertir(ruta);
-            string src = "/image-cache/" + Path.GetFileName(imagen.RutaPng);
-            return $"{{\"modo\":\"imagenweb\",\"tema\":\"{tema}\",\"nombre\":{esc(nombre)},\"ext\":\"{tipo}\",\"src\":\"{src}\",\"ancho\":{imagen.AnchoOriginal},\"alto\":{imagen.AltoOriginal},\"fotogramas\":{imagen.Fotogramas},\"formatoOriginal\":{esc(imagen.FormatoOriginal)}}}";
-        }
-
-        if (modo == ModoVista.Sqlite)
-            return SqliteReader.Resumen(ruta, tema, nombre, tipo);
-
-        if (modo == ModoVista.Tarjeta)
-        {
-            var fi = new FileInfo(ruta);
-            return $"{{\"modo\":\"tarjeta\",\"tema\":\"{tema}\",\"nombre\":{esc(nombre)},\"ext\":\"{tipo}\",\"tam\":{fi.Length},\"cat\":\"{Categoria(tipo)}\",\"modif\":\"{fi.LastWriteTime:yyyy-MM-dd HH:mm}\"}}";
-        }
-
-        // visores que solo necesitan saber qué archivo y qué tema
-        // --- texto instantáneo por parsers propios (C#): sin esperar el render con formato ---
-        if (modo == ModoVista.Docx)
-        {
-            var parrafos = new List<string>();
-            try
-            {
-                using var zipDocx = ZipFile.OpenRead(ruta);
-                var entrada = zipDocx.GetEntry("word/document.xml");
-                if (entrada != null)
-                {
-                    using var sr = new StreamReader(entrada.Open(), Encoding.UTF8);
-                    string xml = sr.ReadToEnd();
-                    foreach (var m in System.Text.RegularExpressions.Regex.Matches(xml, "<w:p[ >].*?</w:p>", System.Text.RegularExpressions.RegexOptions.Singleline).Cast<System.Text.RegularExpressions.Match>())
-                    {
-                        var sb = new StringBuilder();
-                        foreach (var t in System.Text.RegularExpressions.Regex.Matches(m.Value, "<w:t[^>]*>(.*?)</w:t>", System.Text.RegularExpressions.RegexOptions.Singleline).Cast<System.Text.RegularExpressions.Match>())
-                            sb.Append(t.Groups[1].Value);
-                        string texto = sb.ToString().Trim();
-                        if (texto.Length > 0 && parrafos.Count < 4000) parrafos.Add(esc(texto));
-                    }
-                }
-            }
-            catch { }
-            if (parrafos.Count > 0)
-                return $"{{\"modo\":\"docx\",\"tema\":\"{tema}\",\"nombre\":{esc(nombre)},\"ext\":\"{tipo}\",\"textoDocx\":[{string.Join(",", parrafos)}]}}";
-        }
-
-        if (modo == ModoVista.Presentacion)
-        {
-            var laminas = new List<string>();
-            try
-            {
-                using var zipPptx = ZipFile.OpenRead(ruta);
-                var slides = zipPptx.Entries
-                    .Where(en => en.FullName.StartsWith("ppt/slides/slide", StringComparison.OrdinalIgnoreCase) && en.FullName.EndsWith(".xml"))
-                    .OrderBy(en => { var d = System.Text.RegularExpressions.Regex.Match(en.FullName, @"slide(\d+)\.xml$"); return int.TryParse(d.Groups[1].Value, out int n) ? n : 0; })
-                    .Take(300)
-                    .ToList();
-                int numLamina = 0;
-                foreach (var en in slides)
-                {
-                    numLamina++;
-                    using var sr = new StreamReader(en.Open(), Encoding.UTF8);
-                    string xml = sr.ReadToEnd();
-                    var sb = new StringBuilder();
-                    foreach (var t in System.Text.RegularExpressions.Regex.Matches(xml, "<a:t>(.*?)</a:t>", System.Text.RegularExpressions.RegexOptions.Singleline).Cast<System.Text.RegularExpressions.Match>())
-                        sb.Append(t.Groups[1].Value).Append(' ');
-                    string texto = sb.ToString().Trim();
-                    if (texto.Length == 0) texto = "(lámina vacía)";
-                    laminas.Add($"{{\"n\":{numLamina},\"t\":{esc(texto)}}}");
-                }
-            }
-            catch { }
-            if (laminas.Count > 0)
-                return $"{{\"modo\":\"presentacion\",\"tema\":\"{tema}\",\"nombre\":{esc(nombre)},\"ext\":\"{tipo}\",\"laminas\":[{string.Join(",", laminas)}]}}";
-        }
-
-        string flagGlb = (tipo == "stl" || tipo == "obj" || tipo == "ply") ? ",\"glb\":1" : "";
-        string datosMedia = modo == ModoVista.Media
-            ? ",\"mediaId\":\"" + _media.IdPara(ruta) + "\",\"preparar\":" + (NecesitaPreparacion(tipo) ? "true" : "false")
-            : "";
-        return $"{{\"modo\":\"{modo.ToString().ToLowerInvariant()}\",\"tema\":\"{tema}\",\"autogiro\":{(autogiro ? "true" : "false")},\"nombre\":{esc(nombre)},\"ext\":\"{tipo}\"{flagGlb}{datosMedia}}}";
-    }
+            lock (_candado) { _rutaMiniatura[indice] = origen; }
+        });
 
     public static string Categoria(string ext)
     {
@@ -851,32 +695,4 @@ public static class CoreWebView2EnvironmentWrapper
     public static CoreWebView2Environment? Actual;
     public static CoreWebView2Environment Dame() =>
         Actual ?? throw new InvalidOperationException("WebView2 no inicializado");
-}
-
-/// <summary>Escapador JSON mínimo para cadenas seguras.</summary>
-internal static class JsonEncoderEscape
-{
-    public static string Escape(string s)
-    {
-        if (s == null) return "\"\"";
-        var sb = new StringBuilder(s.Length + 8);
-        sb.Append('"');
-        foreach (char c in s)
-        {
-            switch (c)
-            {
-                case '"': sb.Append("\\\""); break;
-                case '\\': sb.Append("\\\\"); break;
-                case '\n': sb.Append("\\n"); break;
-                case '\r': sb.Append("\\r"); break;
-                case '\t': sb.Append("\\t"); break;
-                default:
-                    if (c < 32) sb.Append("\\u").Append(((int)c).ToString("x4"));
-                    else sb.Append(c);
-                    break;
-            }
-        }
-        sb.Append('"');
-        return sb.ToString();
-    }
 }

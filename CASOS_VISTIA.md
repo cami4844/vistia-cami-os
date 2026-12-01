@@ -121,7 +121,7 @@ Estado: **en revisión**. No se marca como probado por el agente: Cami hace la p
 |---|---|---|
 | E01 | DOCX/XLSX/PPTX | Abre texto/formato sin regresión |
 | E02 | PDF | Abre visor y conserva controles |
-| E03 | HTML | Renderiza; Código y Dividir funcionan |
+| E03 | HTML | Renderiza de forma estática; Código y Dividir funcionan; JavaScript/formularios/red quedan bloqueados |
 | E04 | Código | Números, búsqueda, copiar y ajuste de líneas |
 | E05 | HEIC/JXL/RAW/PSD/AI/EPS | Usa motor compatible sin alterar original |
 | E06 | ZIP genérico | Lista, abre internos y vuelve |
@@ -158,7 +158,7 @@ Estado: **en revisión**. No se marca como probado por el agente: Cami hace la p
 | F14 | Bandeja en segundo plano | Espacio sigue funcionando al prender Windows |
 | F15 | Segunda ejecución | Despierta la instancia existente sin duplicados |
 | F16 | Cambiar tema | No reinicia archivo ni audio |
-| F17 | Versión | Muestra Vistia 1.0.7 correctamente |
+| F17 | Versión | Muestra Vistia 1.2.7 correctamente |
 | F18 | Reiniciar desde bandeja/Inicio | Espera al proceso anterior, conserva configuración y no duplica instancias |
 | F19 | Salir | Libera gancho por `user32.PostThreadMessage`, mutex e icono sin excepción |
 | F20 | Pausar desde Inicio y abrir bandeja | Ambos muestran el mismo estado y Reanudar funciona a la primera |
@@ -184,7 +184,7 @@ Estado: **en revisión**. No se marca como probado por el agente: Cami hace la p
 
 | ID | Caso | Resultado esperado |
 |---|---|---|
-| G01 | Ejecutable y metadatos | `Vistia.exe`, Producto Vistia, Empresa Cami-OS, versión 1.0.7.0 |
+| G01 | Ejecutable y metadatos | `Vistia.exe`, Producto Vistia, Empresa Cami-OS, versión 1.2.7.0 |
 | G02 | Icono en ventanas/bandeja | V terracota legible, sin icono anterior |
 | G03 | Icono en barra de tareas/Administrador | Usa el ICO embebido del EXE |
 | G04 | Acceso de inicio | `Vistia.lnk` apunta al nuevo EXE y muestra su icono |
@@ -199,5 +199,56 @@ Estado: **en revisión**. No se marca como probado por el agente: Cami hace la p
 - `Document` ya no se considera editable por defecto sin evidencia de escritura: las listas del Explorador pueden activar Vistia.
 - Al cerrar con teclado, se devuelve el foco al Explorador de origen para que la siguiente apertura funcione.
 - Se conservan las correcciones de estado/render obsoleto, audio, pausa persistente, Range, packs y seguridad.
+
+## H. Evolución multiplataforma 2026-12-01 — pendiente de Cami
+
+Compilación comprobada por el agente: Windows Release `0/0`, Linux `linux-x64` Release `0/0` y `node --check Assets/app/vista.js` correcto. **Ningún caso H está marcado como funcional o visualmente probado.**
+
+| ID | Caso | Resultado esperado | Resultado de Cami / notas |
+|---|---|---|---|
+| H01 | HEIC/HEIF con marca `ftyp` | Se clasifica como imagen HEIC/HEIF, nunca como video genérico | Pendiente |
+| H02 | AVIF `avif`/`avis` | Imagen; Windows usa navegador y Linux conversión Magick, con nivel parcial | Pendiente |
+| H03 | JXL codestream y contenedor | Firma reconocida; conversión o error honesto según delegado | Pendiente |
+| H04 | PNG/PDF/ZIP con extensión cambiada | La firma real dirige el visor correcto | Pendiente |
+| H05 | TIFF frente a DNG/CR2 | TIFF nativo; DNG/CR2 por Magick sin confundir el nivel | Pendiente |
+| H06 | 7Z | Lista entradas, abre una compatible y vuelve sin extraer a disco | Pendiente |
+| H07 | RAR/RAR sólido | Lista por Reader; una entrada compatible se abre o informa el límite | Pendiente |
+| H08 | TAR/TGZ | Jerarquía y lectura interna sin escribir junto al original | Pendiente |
+| H09 | GZ de un archivo | Muestra una entrada con nombre útil y permite leerla | Pendiente |
+| H10 | BZ2/TBZ2 | Lectura del flujo o contenedor sin extracción automática | Pendiente |
+| H11 | XZ/TXZ | Lectura del flujo o contenedor sin extracción automática | Pendiente |
+| H12 | ZST/ZSTD/TZST | Reconocimiento y lectura según SharpCompress | Pendiente |
+| H13 | LZ4 frame | Reconocimiento y lectura según SharpCompress | Pendiente |
+| H14 | Entrada mayor de 64 MB | Visible en la lista; apertura bloqueada con explicación, sin reservar todo el contenido | Pendiente |
+| H15 | Razón de descompresión >200:1 | Entrada señalada y apertura bloqueada | Pendiente |
+| H16 | Entrada `../`, absoluta o unidad Windows | Visible como insegura; nunca se usa como ruta física | Pendiente |
+| H17 | Contenedor dentro de contenedor | No hay recursión ni extracción; se muestra tarjeta honesta | Pendiente |
+| H18 | RAR/7Z/ZIP cifrado o corrupto | Error legible, sin crash ni contenido anterior | Pendiente |
+| H19 | Más de 1.500 entradas / 10.000 examinadas | La interfaz declara recorte y no afirma un total exacto cuando no lo conoce | Pendiente |
+| H20 | PLY ASCII y little-endian | Caras base cero visibles; propiedades float/double/enteras no corrompen índices | Pendiente |
+| H21 | OBJ con índices negativos | Los índices relativos al último vértice generan caras válidas | Pendiente |
+| H22 | STL/OBJ/PLY mayor de 256 MB | No hay conversión masiva; se informa el límite y se conserva apertura externa | Pendiente |
+| H23 | Rotación de imagen web y nativa | ±90° repetidos conservan orientación esperada, sin tocar el original | Pendiente |
+| H24 | Reflejo horizontal/vertical | Son independientes, reversibles y su estado se ve en el control | Pendiente |
+| H25 | Restablecer imagen | Quita giro, reflejos y zoom; queda deshabilitado en estado inicial | Pendiente |
+| H26 | Hash antes/después de transformar | El archivo original y sus fechas no cambian | Pendiente |
+| H27 | HTML con script, formulario, iframe y URL remota | No ejecuta, no envía formulario ni carga red; Código muestra la fuente | Pendiente |
+| H28 | Enlace Markdown | No reemplaza el visor; solo abre http/https externo tras clic explícito | Pendiente |
+| H29 | Tema automático/claro/oscuro | Sigue el sistema en `auto`; el ciclo persiste y muestra el tema efectivo | Pendiente |
+| H30 | `prefers-reduced-motion` | Animaciones y transiciones quedan prácticamente eliminadas | Pendiente |
+| H31 | Botones y menús | Hover, pressed, disabled y foco visibles; abrir menú no cierra Preview | Pendiente |
+| H32 | Insignia de compatibilidad | Nivel/formato reales; no anuncia completa en formatos parciales o sin visor | Pendiente |
+| H33 | PNG/JPEG en Linux | Se muestran como `imagenweb`, con rotación/reflejo disponibles | Pendiente |
+| H34 | Nemo: selección múltiple con espacios/Unicode | `%F` entrega exactamente esas rutas; Anterior/Siguiente navega | Pendiente |
+| H35 | Segunda ejecución Linux | Socket entrega rutas a la instancia existente; no duplica ventanas | Pendiente |
+| H36 | Servidor Linux | Escucha solo en 127.0.0.1; identidad obsoleta devuelve conflicto y no sirve otro archivo | Pendiente |
+| H37 | NativeWebView WPE/WebKitGTK | Se anota backend real, distribución, codecs y cualquier fallo; no se generaliza | Pendiente |
+| H38 | Integración Nautilus/Dolphin/Thunar | Cada acción abre selección múltiple correcta y no ejecuta el contenido | Pendiente |
+
+### Orden corto recomendado para la primera sesión
+
+1. Windows: A01, A27–A34, B01–B05, E03, E06, H04, H06, H14–H16, H20–H32.
+2. Linux Mint real: abrir PNG, PDF, TXT, DOCX, ZIP y 7Z; después H01–H19 y H33–H37.
+3. Registrar distribución, escritorio, backend WebKit, archivo de muestra, resultado y captura. Si falla un formato, conservar el archivo y copiar el error de `registro.log`; no cambiar el original.
 
 Cami debe validar los casos de la lista. No se afirma verificación funcional por parte del agente.

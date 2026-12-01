@@ -1,19 +1,23 @@
 # Vistia
 
-**Vistia · Powered by Cami-OS** es un visor universal local para Windows. Abre imágenes, video, audio, PDF, Office, HTML, código, Minecraft, comprimidos y modelos 3D con una pulsación, sin modificar los archivos originales.
+**Vistia · Powered by Cami-OS** es un visor universal local para Windows, con una base Linux en desarrollo. Abre imágenes, video, audio, PDF, Office, HTML estático, código, Minecraft, comprimidos y modelos 3D, sin modificar los archivos originales.
+
+> **Vistia 1.2.7 (2026-12-01):** separa `Vistia.Core`, `Vistia.Windows`, `Vistia.Linux` y la UI compartida. Añade 7Z/RAR/TAR/GZ/BZ2/XZ/ZST/LZ4, niveles honestos de compatibilidad, tema automático, seguridad de HTML y transformaciones de imagen. Consulta `FORMATOS_COMPATIBLES.md`, `INFORME_LINUX.md`, `INFORME_VISUAL.md` y `CASOS_VISTIA.md` (sección H).
 
 ## Descargar
 
-La release actual es **Vistia 1.0.7**:
+La release actual es **Vistia 1.2.7**:
 
 - Ejecutable: `Vistia.exe` para Windows x64.
 - Requiere **.NET 10 Desktop Runtime x64** y **WebView2 Evergreen**.
 - FFmpeg/ffprobe en `PATH` habilita remux y transcodificación. Los formatos directos siguen funcionando sin él.
 - Magick.NET, WebView2Loader y Ghostscript portátil se incluyen con sus licencias correspondientes.
 
-[Descargar instalador Vistia 1.0.7](https://github.com/cami4844/vistia-cami-os/releases/download/v1.0.7/Vistia-1.0.7-Setup.exe)
+[Descargar instalador Vistia 1.2.7](https://github.com/cami4844/vistia-cami-os/releases/download/v1.2.7/Vistia-1.2.7-Setup.exe)
 
 El instalador incluye la aplicación, crea accesos directos y descarga .NET Desktop Runtime o WebView2 solo si faltan. El ZIP queda disponible únicamente para uso técnico.
+
+Para Linux x64 se publica `vistia-cami-os_1.2.7_amd64.deb`, autocontenido y con integración Nemo. Su instalación y compatibilidad por distribución deben validarse con `INFORME_LINUX.md`; no se generaliza el resultado a distribuciones no probadas.
 
 ## Uso rápido
 
@@ -33,7 +37,7 @@ Menú Vistia redondeado con fondo tinta y selección terracota:
 - Mostrar última vista.
 - Fijar/Desfijar vista.
 - Pausar/Reanudar activación.
-- Tema claro/oscuro.
+- Tema automático/claro/oscuro.
 - Iniciar con Windows.
 - Registro de diagnóstico.
 - Reiniciar Vistia y Salir.
@@ -51,10 +55,10 @@ Cada archivo usa identidad propia y las respuestas directas evitan caché. Las c
 - **Imagen:** PNG, JPG, GIF, WebP, AVIF, HEIC/HEIF, JXL, PSD/PSB, AI, EPS, DNG/RAW compatibles, JP2, QOI, TGA, DDS, EXR, HDR, TIFF, SVG, BMP e ICO.
 - **Video/audio:** MP4, MOV, WebM, MKV, AVI, WMV, FLV, MPEG/TS, 3GP, MP3, WAV, FLAC, OGG, M4A, AAC, OPUS, WMA y AIFF, entre otros reconocidos por FFmpeg.
 - **Documentos:** PDF, DOCX/DOCM/DOTX, XLSX/XLSM/XLSB/CSV/TSV/ODS y PPTX/PPTM/PPSX/POTX.
-- **Web/código:** HTML renderizado, Código, Dividir, Markdown y más de 60 lenguajes.
+- **Web/código:** HTML estático sin scripts/formularios/red, Código, Dividir, Markdown y más de 60 lenguajes.
 - **Minecraft:** MCPACK, MCADDON, MCWORLD, MCTEMPLATE, JAR y skins 2D/3D. No se extraen ni ejecutan contenidos; no se promete render del terreno.
 - **3D:** STL, OBJ, PLY, GLB, GLTF, FBX, 3DS, DAE y 3MF.
-- **Comprimidos:** ZIP, CBZ, EPUB, APK, JAR, WHL, VSIX y XPI con lectura interna limitada.
+- **Comprimidos:** ZIP, 7Z, RAR, TAR, GZ, BZ2, XZ, ZST y LZ4, además de CBZ, EPUB, APK, JAR, WHL, VSIX y XPI. Lectura interna máxima de 64 MB y límites contra zip-slip/bombas.
 - **Fuentes:** TTF, OTF, WOFF, WOFF2 y TTC.
 
 ## Privacidad
@@ -63,16 +67,16 @@ El visor usa el host virtual local `https://vistia.local`; no requiere internet 
 
 ## Compilar
 
-Requisito: SDK de .NET 10 con cargas WPF/WinForms para Windows.
+Requisito: SDK de .NET 10 con cargas WPF/WinForms para Windows. Linux usa Avalonia/NativeWebView y sus dependencias nativas descritas en `INFORME_LINUX.md`.
 
 ```powershell
-dotnet restore Vistia.csproj
-dotnet publish Vistia.csproj -c Release -o publish
+dotnet publish Vistia.Windows.csproj -c Release -r win-x64 --self-contained false -o publish-windows
+dotnet publish Vistia.Linux/Vistia.Linux.csproj -c Release -r linux-x64 --self-contained true -o publish-linux
 ```
 
-La salida queda en `publish/Vistia.exe` con la carpeta `Assets`.
+Windows produce `publish-windows/Vistia.exe`; Linux produce el apphost `publish-linux/vistia`, ambos con `Assets`. El DEB se construye con `packaging/linux/construir-deb.sh` en Linux o `construir_deb.py` de forma multiplataforma.
 
-## Verificación de esta entrega
+## Verificación de la release 1.0.7 (registro histórico)
 
 - Compilación Release: **0 errores y 0 advertencias**.
 - Módulos propios JavaScript con sintaxis validada por `node --check`.
@@ -81,5 +85,14 @@ La salida queda en `publish/Vistia.exe` con la carpeta `Assets`.
 - SHA-256 del ejecutable: `49B1B1D260A12BEF0A7BB9A1B3202D6E09A9628CD6A87462F53F89C7D0C412CB`.
 
 Cami realiza la validación funcional. Las pruebas de aceptación están en `CASOS_VISTIA.md`.
+
+## Verificación técnica de Vistia 1.2.7
+
+- Windows Release: **0 errores y 0 advertencias**.
+- Linux `linux-x64` Release: **0 errores y 0 advertencias**.
+- `node --check Assets/app/vista.js`: correcto.
+- DEB: estructura, rutas, contenido y permisos verificados.
+- Instalador Windows compilado y verificado antes de publicar.
+- La validación funcional/visual de esta versión corresponde a Cami; los casos pendientes están en `CASOS_VISTIA.md`.
 
 Powered by **Cami-OS · cami4844**.

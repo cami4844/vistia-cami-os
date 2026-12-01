@@ -27,8 +27,9 @@ public sealed class Seleccion
 public static class ShellSelection
 {
     /// <summary>Tiempo máximo de la lectura COM (ms) antes de devolver sin selección.</summary>
-    private const int TiempoLimiteMs = 2500;
+    private const int TiempoLimiteMs = 4000;
     private static readonly SemaphoreSlim _comShell = new(1, 1);
+    private static int _soloUiaHasta;
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern IntPtr FindWindowEx(IntPtr hwndParent, IntPtr hwndAfter, string? clase, string? titulo);
@@ -39,45 +40,74 @@ public static class ShellSelection
     [DllImport("user32.dll")]
     private static extern IntPtr GetDlgItem(IntPtr hwnd, int id);
 
-    /// <summary>Lee la selección con una sola llamada COM activa a la vez.</summary>
+    /// <summary>Shell y UIA compiten en paralelo; gana la primera ruta válida.</summary>
     public static Seleccion? Leer(IntPtr hwndFg, bool escritorio)
     {
-        if (!_comShell.Wait(TiempoLimiteMs))
+        Seleccion? shellResultado = null, uiaResultado = null;
+        int shellTerminado = 0;
+        Thread CrearHilo(string nombre, ThreadStart accion)
         {
-            ServidorAssets.Registrar("SELECCION ocupada; no se crea otro hilo COM");
-            return null;
-        }
-        Seleccion? resultado = null;
-        bool iniciado = false;
-        try
-        {
-            var hilo = new Thread(() =>
-            {
-                try { resultado = LeerConShell(hwndFg, escritorio); }
-                catch (Exception ex) { ServidorAssets.Registrar("SELECCION EXCEPCION " + ex.Message); }
-                finally { _comShell.Release(); }
-            })
-            {
-                IsBackground = true,
-                Name = "Vistia-Seleccion"
-            };
+            var hilo = new Thread(accion) { IsBackground = true, Name = nombre };
             hilo.SetApartmentState(ApartmentState.STA);
             hilo.Start();
-            iniciado = true;
-            if (hilo.Join(TiempoLimiteMs))
+            return hilo;
+        }
+
+        var hiloUia = CrearHilo("Vistia-Seleccion-UIA", () =>
+        {
+            try { Volatile.Write(ref uiaResultado, LeerConUia(hwndFg, escritorio)); } catch { }
+        });
+
+        bool permitirShell = !escritorio && Volatile.Read(ref _soloUiaHasta) <= Environment.TickCount;
+        bool semaforoTomado = false;
+        Thread? hiloShell = null;
+        try
+        {
+            if (permitirShell)
             {
-                if (resultado != null)
-                    ServidorAssets.Registrar("SELECCION fuente=" + resultado.Fuente + " rutas=" + resultado.Rutas.Count);
-                else ServidorAssets.Registrar("SELECCION vacia");
-                return resultado;
+                semaforoTomado = _comShell.Wait(TiempoLimiteMs);
+                if (semaforoTomado)
+                {
+                    hiloShell = CrearHilo("Vistia-Seleccion-Shell", () =>
+                    {
+                        try { Volatile.Write(ref shellResultado, LeerConShell(hwndFg, escritorio)); }
+                        catch (Exception ex) { ServidorAssets.Registrar("SELECCION EXCEPCION " + ex.Message); }
+                        finally
+                        {
+                            Volatile.Write(ref shellTerminado, 1);
+                            _comShell.Release();
+                        }
+                    });
+                }
+                else
+                {
+                    ServidorAssets.Registrar("SELECCION COM ocupada; continúa solo UIA");
+                    Volatile.Write(ref _soloUiaHasta, Environment.TickCount + 10000);
+                }
             }
-            ServidorAssets.Registrar("SELECCION tiempo limite; se espera que el hilo libere COM");
+
+            int inicio = Environment.TickCount;
+            while (Environment.TickCount - inicio < TiempoLimiteMs)
+            {
+                var shell = Volatile.Read(ref shellResultado);
+                var uia = Volatile.Read(ref uiaResultado);
+                if (shell?.Rutas.Count > 0 || uia?.Rutas.Count > 0)
+                {
+                    var valida = shell?.Rutas.Count > 0 ? shell : uia;
+                    ServidorAssets.Registrar("SELECCION fuente=" + valida!.Fuente + " rutas=" + valida.Rutas.Count);
+                    return valida;
+                }
+                bool shellListo = !permitirShell || !semaforoTomado || Volatile.Read(ref shellTerminado) == 1;
+                if (shellListo && hiloUia.Join(0)) break;
+                Thread.Sleep(25);
+            }
+            ServidorAssets.Registrar("SELECCION sin ruta válida dentro del tiempo límite");
+            if (permitirShell) Volatile.Write(ref _soloUiaHasta, Environment.TickCount + 10000);
             return null;
         }
-        catch
+        finally
         {
-            if (!iniciado) _comShell.Release();
-            return null;
+            if (semaforoTomado && hiloShell == null) _comShell.Release();
         }
     }
 
@@ -85,13 +115,9 @@ public static class ShellSelection
     /// gestionados para ventanas que este Windows aún no registra en Shell.Windows().</summary>
     private static Seleccion? LeerConShell(IntPtr hwndFg, bool escritorio)
     {
-        // UIA evita COM en el caso común. Si no logra una ruta, Shell queda como
-        // fallback dentro del mismo hilo limitado; nunca se devuelve solo la carpeta
-        // del escritorio como si fuera el icono elegido.
-        var rapida = LeerConUia(hwndFg, escritorio);
-        if (rapida?.Rutas.Count > 0 || escritorio) return rapida;
-
-        // 1) Shell.Application: todos los RCW se liberan, también en errores/retornos.
+        ServidorAssets.Registrar("SHELL inicio");
+        // Shell.Application: todos los RCW se liberan, también en errores/retornos.
+        // UIA corre aparte, en paralelo, para que una API lenta no bloquee la otra.
         var tipo = Type.GetTypeFromProgID("Shell.Application");
         if (tipo != null)
         {
@@ -104,6 +130,7 @@ public static class ShellSelection
                 for (int intento = 0; intento < 2; intento++)
                 {
                     int total = ventanas.Count;
+                    ServidorAssets.Registrar("SHELL ventanas=" + total);
                     for (int i = 0; i < total; i++)
                     {
                         dynamic? ventana = null;
@@ -127,6 +154,7 @@ public static class ShellSelection
 
                             items = doc.SelectedItems();
                             int n = items.Count;
+                            ServidorAssets.Registrar("SHELL seleccion=" + n);
                             for (int j = 0; j < n; j++)
                             {
                                 dynamic? item = null;
@@ -163,9 +191,8 @@ public static class ShellSelection
             }
         }
 
-        // 2) Último intento por UIA, por si el Explorador terminó de exponer la
-        // selección mientras se consultaba Shell.
-        return LeerConUia(hwndFg, escritorio: false);
+        ServidorAssets.Registrar("SHELL sin selección");
+        return null;
     }
 
     private static Seleccion? LeerConUia(IntPtr hwndFg, bool escritorio)

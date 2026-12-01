@@ -1,0 +1,81 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:web="clr-namespace:Avalonia.Controls;assembly=Avalonia.Controls.WebView"
+        x:Class="Vistia.Linux.MainWindow"
+        Title="Vistia · Powered by Cami-OS"
+        Width="1100" Height="720" MinWidth="720" MinHeight="480"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource PapelVentana}">
+  <Window.Resources>
+    <SolidColorBrush x:Key="PapelVentana" Color="#F7F1E7"/>
+    <SolidColorBrush x:Key="PapelBarra" Color="#EFE6D8"/>
+    <SolidColorBrush x:Key="TintaPrincipal" Color="#2B241C"/>
+    <SolidColorBrush x:Key="TintaSuave" Color="#746252"/>
+    <SolidColorBrush x:Key="LineaVistia" Color="#D9CCBB"/>
+  </Window.Resources>
+  <Window.Styles>
+    <Style Selector="Button.boton">
+      <Setter Property="Background" Value="{DynamicResource PapelBarra}"/>
+      <Setter Property="Foreground" Value="{DynamicResource TintaPrincipal}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource LineaVistia}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="7"/>
+      <Setter Property="Padding" Value="13,7"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.14"/>
+          <BrushTransition Property="BorderBrush" Duration="0:0:0.14"/>
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="Button.boton:pointerover">
+      <Setter Property="Background" Value="#FFF0B3"/>
+      <Setter Property="BorderBrush" Value="#FFC93C"/>
+      <Setter Property="Foreground" Value="#2B241C"/>
+    </Style>
+    <Style Selector="Button.boton:pressed">
+      <Setter Property="Background" Value="#FFC93C"/>
+      <Setter Property="Foreground" Value="#2B241C"/>
+    </Style>
+    <Style Selector="Button.boton:disabled">
+      <Setter Property="Opacity" Value="0.45"/>
+      <Setter Property="Cursor" Value="Arrow"/>
+    </Style>
+    <Style Selector="Button.primario">
+      <Setter Property="Background" Value="#2B241C"/>
+      <Setter Property="Foreground" Value="#F7F1E7"/>
+      <Setter Property="BorderBrush" Value="#2B241C"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+  </Window.Styles>
+  <Grid RowDefinitions="Auto,*">
+    <Border x:Name="BarraSuperior" Background="{DynamicResource PapelBarra}" BorderBrush="{DynamicResource LineaVistia}" BorderThickness="0,0,0,1" Padding="14,10">
+      <DockPanel VerticalAlignment="Center">
+        <StackPanel Orientation="Horizontal" Spacing="7" DockPanel.Dock="Left">
+          <Button Content="Abrir" Classes="boton primario" Click="AbrirArchivo_Click"/>
+          <Button x:Name="BotonAnterior" Content="Anterior" Classes="boton" Click="Anterior_Click" IsEnabled="False"/>
+          <Button x:Name="BotonSiguiente" Content="Siguiente" Classes="boton" Click="Siguiente_Click" IsEnabled="False"/>
+          <Button x:Name="BotonVolver" Content="Volver" Classes="boton" Click="Volver_Click" IsEnabled="False"/>
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="7" DockPanel.Dock="Right">
+          <Button Content="Vista" Classes="boton">
+            <Button.Flyout>
+              <MenuFlyout>
+                <MenuItem x:Name="MenuInformacion" Header="Información del archivo" Click="Informacion_Click" IsEnabled="False"/>
+                <MenuItem x:Name="MenuTema" Header="Tema" Click="Tema_Click"/>
+                <MenuItem Header="Pantalla completa" Click="PantallaCompleta_Click"/>
+              </MenuFlyout>
+            </Button.Flyout>
+          </Button>
+          <Button x:Name="BotonExterno" Content="Abrir externo" Classes="boton" Click="AbrirExterno_Click" IsEnabled="False"/>
+        </StackPanel>
+        <StackPanel VerticalAlignment="Center" Margin="16,0">
+          <TextBlock x:Name="NombreArchivo" Text="Vistia" Foreground="{DynamicResource TintaPrincipal}" FontFamily="Georgia" FontWeight="SemiBold" FontSize="15" TextTrimming="CharacterEllipsis"/>
+          <TextBlock x:Name="DetalleArchivo" Text="Vista previa local · Linux" Foreground="{DynamicResource TintaSuave}" FontSize="11"/>
+        </StackPanel>
+      </DockPanel>
+    </Border>
+    <web:NativeWebView x:Name="Web" Grid.Row="1" />
+  </Grid>
+</Window>

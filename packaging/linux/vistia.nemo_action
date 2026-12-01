@@ -1,0 +1,8 @@
+[Nemo Action]
+Name=Vista previa con Vistia
+Comment=Abrir la selección en el visor local Vistia
+Exec=vistia --preview %F
+Selection=any
+Extensions=any;
+Quote=double
+Icon-Name=document-preview

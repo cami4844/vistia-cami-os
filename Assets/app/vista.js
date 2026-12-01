@@ -84,13 +84,39 @@ function categoria(ext) {
 // ---------- visores ----------
 
 async function visorImagen(estado) {
-    pantalla.innerHTML = '<div class="v-imagen"><img alt=""></div>';
+    pantalla.innerHTML = '<div class="v-imagen"><div class="imagen-herramientas" role="toolbar" aria-label="Transformar imagen">' +
+        '<button type="button" data-accion="izquierda" title="Girar 90 grados a la izquierda">Girar −90°</button>' +
+        '<button type="button" data-accion="derecha" title="Girar 90 grados a la derecha">Girar +90°</button>' +
+        '<button type="button" data-accion="horizontal" aria-pressed="false">Reflejo horizontal</button>' +
+        '<button type="button" data-accion="vertical" aria-pressed="false">Reflejo vertical</button>' +
+        '<button type="button" data-accion="restablecer" disabled>Restablecer</button></div>' +
+        '<div class="imagen-lienzo"><img alt="Vista previa de ' + escapar(estado.nombre || 'imagen') + '"></div></div>';
     const imagen = pantalla.querySelector('img');
     await new Promise((resolve, reject) => {
         imagen.onload = () => resolve();
-        imagen.onerror = () => reject(new Error('No se pudo decodificar la imagen'));
+        imagen.onerror = () => reject(new Error('No se pudo decodificar la imagen con este motor'));
         imagen.src = estado.src || origen(estado);
         if (imagen.complete && imagen.naturalWidth > 0) resolve();
+    });
+    let giro = 0, horizontal = 1, vertical = 1;
+    const restablecer = pantalla.querySelector('[data-accion="restablecer"]');
+    function aplicar() {
+        imagen.style.transform = 'rotate(' + giro + 'deg) scale(' + horizontal + ',' + vertical + ')';
+        restablecer.disabled = giro === 0 && horizontal === 1 && vertical === 1;
+        pantalla.querySelector('[data-accion="horizontal"]').setAttribute('aria-pressed', horizontal < 0 ? 'true' : 'false');
+        pantalla.querySelector('[data-accion="vertical"]').setAttribute('aria-pressed', vertical < 0 ? 'true' : 'false');
+    }
+    pantalla.querySelector('.imagen-herramientas').addEventListener('click', ev => {
+        const boton = ev.target.closest('button[data-accion]');
+        if (!boton) return;
+        switch (boton.dataset.accion) {
+            case 'izquierda': giro = (giro - 90 + 360) % 360; break;
+            case 'derecha': giro = (giro + 90) % 360; break;
+            case 'horizontal': horizontal *= -1; break;
+            case 'vertical': vertical *= -1; break;
+            case 'restablecer': giro = 0; horizontal = vertical = 1; break;
+        }
+        aplicar();
     });
 }
 
@@ -118,6 +144,7 @@ const LANGS = {
 
 async function obtenerTexto(estado) {
     const respuesta = await fetch(origenTexto(estado), { headers: { Range: 'bytes=0-4194303' } });
+    if (!respuesta.ok) throw new Error('No se pudo leer el texto (HTTP ' + respuesta.status + ')');
     const buf = await respuesta.arrayBuffer();
     let texto;
     try { texto = new TextDecoder('utf-8', { fatal: true }).decode(buf); }
@@ -204,14 +231,14 @@ function crearMarcoHtml(estado) {
     const marco = document.createElement('iframe');
     marco.className = 'html-vivo';
     marco.title = 'Vista renderizada de ' + (estado.nombre || 'página HTML');
-    marco.setAttribute('sandbox', 'allow-scripts allow-forms allow-modals allow-pointer-lock');
+    marco.setAttribute('sandbox', '');
     marco.setAttribute('referrerpolicy', 'no-referrer');
     marco.src = origenHtml(estado);
     return marco;
 }
 
 function visorHtml(estado) {
-    pantalla.innerHTML = '<div class="v-html"><div class="html-aviso">Página local aislada · sin internet · Código para ver su fuente · Dividir para ver ambas</div><div class="html-contenido"></div></div>';
+    pantalla.innerHTML = '<div class="v-html"><div class="html-aviso">Vista estática aislada · JavaScript, formularios y red desactivados · Código para ver la fuente · Dividir para ver ambas</div><div class="html-contenido"></div></div>';
     pantalla.querySelector('.html-contenido').appendChild(crearMarcoHtml(estado));
 }
 
@@ -273,7 +300,8 @@ function letrasColumna(n) {
 
 function tablaHoja(ws) {
     // matriz de celdas con formato visual de la primera fila en negrita
-    const filas = window.XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: '' });
+    const todas = window.XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: '' });
+    const filas = todas.slice(0, 5000);
     let ancho = 1;
     for (const f of filas) ancho = Math.max(ancho, f.length);
     ancho = Math.min(ancho + 1, 200); // +1 por la columna de números
@@ -291,11 +319,15 @@ function tablaHoja(ws) {
         html += '</tr>';
     });
     html += '</tbody></table>';
+    if (todas.length > filas.length) html = '<div class="hoja-recorte">Vista rápida: se muestran las primeras 5.000 filas de ' + todas.length.toLocaleString('es') + '.</div>' + html;
     return html;
 }
 
 async function visorHoja(estado, seguir = () => true) {
-    const buf = await (await fetch(origen(estado))).arrayBuffer();
+    if (estado.tam > 128 * 1024 * 1024) throw new Error('La hoja supera el límite de 128 MB para lectura en el visor');
+    const respuesta = await fetch(origen(estado));
+    if (!respuesta.ok) throw new Error('No se pudo leer la hoja (HTTP ' + respuesta.status + ')');
+    const buf = await respuesta.arrayBuffer();
     if (!seguir()) return;
     const wb = window.XLSX.read(new Uint8Array(buf), { type: 'array' });
     pantalla.innerHTML = '<div class="v-hoja"><div class="hoja-tabs"></div><div class="hoja-contenido"></div></div>';
@@ -447,18 +479,20 @@ async function visorZip(estado, seguir = () => true) {
     }
     let filas = '';
     for (const f of (estado.filas || [])) {
-        const esCarpeta = /\/$/.test(f.n);
-        const clicable = !esCarpeta && f.i != null;
-        filas += '<tr class="' + (clicable ? 'fila-abrir' : '') + '"' +
+        const esCarpeta = f.m === 1 || /[\\\/]$/.test(f.n);
+        const clicable = !esCarpeta && f.i != null && f.s !== 0 && !f.a;
+        const aviso = f.a ? ' <span class="zip-bloqueada">' + escapar(f.a) + '</span>' : '';
+        filas += '<tr class="' + (clicable ? 'fila-abrir' : (f.a ? 'fila-bloqueada' : '')) + '"' +
             (clicable ? ' data-i="' + f.i + '" data-e="' + escapar(f.e) + '" data-n="' + escapar(f.n) + '"' : '') +
-            '><td class="' + (esCarpeta ? 'carpeta' : '') + '">' + escapar(f.n) + '</td><td>' + tamHumano(f.t) + '</td><td>' + tamHumano(f.c) + '</td></tr>';
+            '><td class="' + (esCarpeta ? 'carpeta' : '') + '">' + escapar(f.n) + aviso + '</td><td>' + tamHumano(f.t) + '</td><td>' + tamHumano(f.c) + '</td></tr>';
     }
     pantalla.innerHTML =
-        '<div class="v-zip"><div class="zip-cab">' + escapar(estado.total) + ' entradas  -  descomprimido ' + tamHumano(estado.des) +
-        '  -  comprimido ' + tamHumano(estado.com) +
-        (estado.omitidas > 0 ? '  -  se muestran las primeras ' + escapar(estado.filas.length) : '') +
-        '  -  toca una fila para verla sin descomprimir' +
-        '</div><div class="zip-lista"><table><tbody>' + filas + '</tbody></table></div></div>';
+        '<div class="v-zip"><div class="zip-cab">' + (estado.totalParcial ? 'Al menos ' : '') + escapar(estado.total) + ' entradas · descomprimido ' + tamHumano(estado.des) +
+        ' · comprimido ' + tamHumano(estado.com) +
+        (estado.omitidas > 0 ? ' · se muestran las primeras ' + escapar(estado.filas.length) : '') +
+        (estado.inseguras > 0 ? ' · ' + escapar(estado.inseguras) + ' rutas bloqueadas' : '') +
+        ' · lectura directa máxima 64 MB, sin extracción a disco</div>' +
+        '<div class="zip-lista"><table><thead><tr><th>Entrada</th><th>Tamaño</th><th>Comprimido</th></tr></thead><tbody>' + filas + '</tbody></table></div></div>';
     if (estado.mc) {
         const modulo = await import('/app/minecraft.js');
         if (!seguir()) return;
@@ -485,14 +519,21 @@ function visorCarpeta(estado) {
         const mini = it.t
             ? '<img src="' + it.t + '" alt="" loading="lazy">'
             : svgIcono(it.cat);
-        items += '<div class="item-car"><div class="mini">' + mini + '</div><div class="nom">' + escapar(it.n) + '</div></div>';
+        const nombre = escapar(it.n || '');
+        items += '<button type="button" class="item-car" data-n="' + nombre + '" title="' + nombre + '" aria-label="Abrir ' + nombre + '">' +
+            '<div class="mini">' + mini + '</div><div class="nom">' + nombre + '</div></button>';
     }
     pantalla.innerHTML = '<div class="v-carpeta">' + (items || '<div class="aviso-carga">Carpeta vacía</div>') + '</div>';
+    pantalla.querySelectorAll('button.item-car').forEach(boton => {
+        boton.addEventListener('click', () => {
+            try { window.chrome?.webview?.postMessage({ cmd: 'carpeta-abrir', nombre: boton.dataset.n || '' }); } catch (e) { }
+        });
+    });
 }
 
 function visorFuente(estado) {
     const familia = 'TinteroVistaFuente';
-    pantalla.innerHTML = '<style>@font-face{font-family:"' + familia + '";src:url("/file/' + encodeURIComponent(estado.ext) + '");}</style>' +
+    pantalla.innerHTML = '<style>@font-face{font-family:"' + familia + '";src:url("' + origen(estado) + '");}</style>' +
         '<div class="v-fuente" style="font-family:\'' + familia + '\'">' +
         '<div class="muestra1">AaBbCcDdEeFf 0123456789</div>' +
         '<div class="muestra1" style="color:var(--acento)">áéíóú ÁÉÍÓÚ ñÑ üÜ ¿? ¡!</div>' +
@@ -578,18 +619,35 @@ try {
 } catch (e) { }
 
 // ---------- visores ----------
+function actualizarCompatibilidad(estado) {
+    const insignia = document.getElementById('compatibilidad');
+    if (!insignia) return;
+    if (!estado.nivelTexto) { insignia.hidden = true; return; }
+    insignia.hidden = false;
+    insignia.className = 'nivel-' + (estado.nivel || 'metadatos');
+    insignia.textContent = estado.nivelTexto + (estado.formatoDetectado ? ' · ' + estado.formatoDetectado : '');
+    insignia.title = (estado.deteccion || '') + (estado.avisoCompatibilidad ? '\n' + estado.avisoCompatibilidad : '');
+}
+
 async function mostrarEstado(estado) {
     const generacion = ++generacionVista;
     const seguir = () => generacion === generacionVista;
     document.body.className = estado.tema === 'oscuro' ? 'tema-oscuro' : 'tema-claro';
+    actualizarCompatibilidad(estado);
     // barra de regreso al comprimido (estamos viendo un archivo interno)
     const volver = document.getElementById('volver');
     if (volver) {
         if (estado.zipVolver) {
+            volver.dataset.cmd = 'zip-volver';
             volver.style.display = 'block';
             volver.textContent = '← Volver a ' + (estado.zipNombre || 'comprimido');
+        } else if (estado.volverCarpeta) {
+            volver.dataset.cmd = 'carpeta-volver';
+            volver.style.display = 'block';
+            volver.textContent = '← Volver a la carpeta anterior';
         } else {
             volver.style.display = 'none';
+            volver.dataset.cmd = '';
         }
     }
     switch (estado.modo) {

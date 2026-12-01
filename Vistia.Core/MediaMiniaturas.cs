@@ -6,6 +6,7 @@ using System.IO;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using ImageMagick;
 
 namespace Vistia.Core;
 
@@ -93,19 +94,19 @@ public sealed class MediaMiniaturas
             using var p = new Process { StartInfo = psi, EnableRaisingEvents = true };
             if (!p.Start()) throw new InvalidOperationException("No se pudo iniciar FFmpeg");
             var errores = p.StandardError.ReadToEndAsync(cancelacion);
-            using var registro = cancelacion.Register(() => { try { if (!p.HasExited) p.Close(); } catch { } });
-            var terminado = await Task.WhenAny(p.WaitForExitAsync(cancelacion), Task.Delay(TimeSpan.FromSeconds(75), cancelacion));
-            if (terminado is not Task<bool>)
+            using var registro = cancelacion.Register(() => { try { if (!p.HasExited) p.Kill(true); } catch { } });
+            var esperaProceso = p.WaitForExitAsync(cancelacion);
+            var terminado = await Task.WhenAny(esperaProceso, Task.Delay(TimeSpan.FromSeconds(75), cancelacion));
+            if (terminado != esperaProceso)
             {
-                try { p.Close(); } catch { }
+                try { if (!p.HasExited) p.Kill(true); } catch { }
                 throw new TimeoutException("La creación de miniaturas superó el tiempo disponible");
             }
             string detalle = await errores;
             if (p.ExitCode != 0) throw new InvalidDataException("No se pudieron crear miniaturas. " + detalle);
             if (!File.Exists(temporal) || new FileInfo(temporal).Length == 0) throw new InvalidDataException("El sprite quedó vacío");
             File.Move(temporal, final, true);
-            int alto = 135;
-            using (var bmp = new System.Drawing.Bitmap(final)) alto = Math.Max(1, bmp.Height / filas);
+            int alto = Math.Max(1, (int)new MagickImageInfo(final).Height / filas);
             t.Sprite = final;
             t.Estado = "lista"; t.Mensaje = "Listas";
             t.Json = JsonSerializer.Serialize(new
@@ -118,7 +119,7 @@ public sealed class MediaMiniaturas
         {
             t.Estado = "error"; t.Mensaje = ex.Message;
             t.Json = JsonSerializer.Serialize(new { estado = t.Estado, mensaje = t.Mensaje });
-            ServidorAssets.Registrar("MINIATURAS " + ex.Message);
+            Registro.Escribir("MINIATURAS " + ex.Message);
             if (File.Exists(temporal)) try { File.Delete(temporal); } catch { }
         }
     }

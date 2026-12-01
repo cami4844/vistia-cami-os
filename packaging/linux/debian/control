@@ -1,0 +1,13 @@
+Package: vistia-cami-os
+Version: 1.2.7
+Section: utils
+Priority: optional
+Architecture: amd64
+Maintainer: Cami-OS
+Installed-Size: 0
+Depends: libgtk-3-0, libwebkit2gtk-4.1-0, libsoup-3.0-0, libx11-6, fontconfig, ffmpeg, ghostscript, xdg-utils, zlib1g, libssl3, libicu72 | libicu70 | libicu74 | libicu76
+Homepage: https://github.com/cami4844/vistia-cami-os
+Description: Visor universal local de archivos
+ Vista previa local con interfaz Avalonia y NativeWebView.
+ Incluye integración para Nemo y plantillas para otros gestores.
+ Paquete Linux x64 autocontenido de Vistia 1.2.7.

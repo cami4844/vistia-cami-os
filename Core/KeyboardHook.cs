@@ -32,6 +32,8 @@ public sealed class KeyboardHook : IDisposable
     private const int VK_ESCAPE = 0x1B;
     private const int WM_QUIT = 0x0012;
     private const uint LLKHF_INJECTED = 0x10;
+    private static readonly bool _permitirInyectadoQa =
+        Environment.GetEnvironmentVariable("VISTIA_QA_TECLAS") == "1";
 
     private delegate IntPtr LowLevelHookProc(int nCode, IntPtr wParam, IntPtr lParam);
 
@@ -160,7 +162,8 @@ public sealed class KeyboardHook : IDisposable
         }
         if (!Activo || nCode < 0) return CallNextHookEx(_hook, nCode, wParam, lParam);
         var info = Marshal.PtrToStructure<KBDLLHOOKSTRUCT>(lParam);
-        if ((info.flags & LLKHF_INJECTED) != 0) return CallNextHookEx(_hook, nCode, wParam, lParam);
+        if ((info.flags & LLKHF_INJECTED) != 0 && !_permitirInyectadoQa)
+            return CallNextHookEx(_hook, nCode, wParam, lParam);
 
         bool subida = wParam == (IntPtr)WM_KEYUP || wParam == (IntPtr)WM_SYSKEYUP;
         if (subida)

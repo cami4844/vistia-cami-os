@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>annotations</Nullable>
+    <RootNamespace>Vistia.Core</RootNamespace>
+    <AssemblyName>Vistia.Core</AssemblyName>
+    <Version>1.2.7</Version>
+    <Company>Cami-OS</Company>
+    <Description>Núcleo compartido de Vistia · Powered by Cami-OS</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Magick.NET-Q16-x64" Version="15.1.1" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.0" />
+    <PackageReference Include="SharpCompress" Version="1.0.0" />
+  </ItemGroup>
+</Project>

@@ -143,7 +143,7 @@ public sealed class ConversionMedia
 
             temporal = Path.Combine(_carpeta, t.Id + "." + Guid.NewGuid().ToString("N") + ".part" + extension);
             t.Mensaje = alfa ? "Preparando video con transparencia" : videoMp4Copiable ? "Adaptando el contenedor, sin recomprimir el video" : "Preparando una copia compatible";
-            ServidorAssets.Registrar("MEDIA-INICIO " + Path.GetFileName(t.Ruta) + " alfa=" + alfa + " copiaVideo=" + (videoMp4Copiable || videoWebmCopiable));
+            Registro.Escribir("MEDIA-INICIO " + Path.GetFileName(t.Ruta) + " alfa=" + alfa + " copiaVideo=" + (videoMp4Copiable || videoWebmCopiable));
 
             var psi = new ProcessStartInfo("ffmpeg")
             {
@@ -217,7 +217,7 @@ public sealed class ConversionMedia
                 t.Estado = "lista"; t.Progreso = 1; t.Mensaje = "Lista";
             }
             LimpiarCache(t.Id);
-            ServidorAssets.Registrar("MEDIA-LISTA " + t.Id + " bytes=" + new FileInfo(final).Length);
+            Registro.Escribir("MEDIA-LISTA " + t.Id + " bytes=" + new FileInfo(final).Length);
         }
         catch (OperationCanceledException)
         {
@@ -226,7 +226,7 @@ public sealed class ConversionMedia
         catch (Exception ex)
         {
             t.Estado = "error"; t.Mensaje = ex.Message;
-            ServidorAssets.Registrar("MEDIA-ERROR " + ex.Message);
+            Registro.Escribir("MEDIA-ERROR " + ex.Message);
         }
         finally
         {

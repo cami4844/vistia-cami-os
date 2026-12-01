@@ -4,10 +4,10 @@
 .mc-icono img { width: 58px; height: 58px; object-fit: contain; image-rendering: pixelated; }
 .mc-identidad h2 { margin: 0; font: 700 20px Georgia, serif; color: var(--tinta); overflow-wrap: anywhere; }
 .mc-descripcion { margin: 4px 0; color: var(--suave); font-size: 12px; line-height: 1.4; }
-.mc-datos-cortos { color: var(--acento); font-size: 11.5px; }
+.mc-datos-cortos { color: var(--terracota); font-size: 11.5px; }
 .mc-tabs { display: flex; gap: 4px; padding: 0 14px 8px; flex-wrap: wrap; }
 .mc-tabs button { border: 1px solid var(--linea); background: var(--papel); color: var(--tinta); padding: 5px 11px; border-radius: 5px; cursor: pointer; font: inherit; font-size: 12px; }
-.mc-tabs button.activa { color: #fff; background: var(--acento); border-color: var(--acento); }
+.mc-tabs button.activa { color: var(--sobre-acento); background: var(--acento); border-color: var(--acento); }
 .mc-resumen { padding: 0 16px 12px; }
 .mc-campo { display: grid; grid-template-columns: 130px 1fr; gap: 12px; padding: 5px 0; border-bottom: 1px solid color-mix(in srgb, var(--linea) 55%, transparent); font-size: 12px; }
 .mc-campo strong { color: var(--suave); font-weight: 600; }
@@ -22,7 +22,7 @@
 .mc-vacio { color: var(--suave); font-size: 12px; }
 .skin-visor { width: 100%; height: 100%; display: flex; flex-direction: column; background: var(--papel); color: var(--tinta); }
 .skin-controles { flex: 0 0 auto; display: flex; gap: 5px; flex-wrap: wrap; padding: 8px 10px; border-bottom: 1px solid var(--linea); background: var(--papel2); }
-.skin-controles button.activo { background: var(--acento); border-color: var(--acento); color: #fff; }
+.skin-controles button.activo { background: var(--acento); border-color: var(--acento); color: var(--sobre-acento); }
 .skin-lienzo { flex: 1; min-height: 0; position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden; }
 .skin-lienzo img { max-width: 92%; max-height: 92%; image-rendering: pixelated; background: repeating-conic-gradient(#d8d0c6 0 25%, #f2ebe1 0 50%) 0 0 / 22px 22px; }
 .skin-lienzo img.skin-plano { width: min(75%, 512px); max-height: 88%; object-fit: contain; }

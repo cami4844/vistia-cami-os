@@ -19,6 +19,9 @@ public static class ImagenesAvanzadas
     {
         try
         {
+            ResourceLimits.Memory = 512UL * 1024 * 1024;
+            ResourceLimits.Width = 32_768;
+            ResourceLimits.Height = 32_768;
             // Motor portátil incluido con Vistia: EPS/AI PostScript sin instalación.
             string raizLocal = Path.Combine(AppContext.BaseDirectory, "Assets", "ghostscript");
             string binLocal = Path.Combine(raizLocal, "bin");
@@ -51,7 +54,7 @@ public static class ImagenesAvanzadas
                 }
             }
         }
-        catch (Exception ex) { ServidorAssets.Registrar("IMAGEN-GS " + ex.Message); }
+        catch (Exception ex) { Registro.Escribir("IMAGEN-GS " + ex.Message); }
     }
 
     public sealed record Resultado(
@@ -60,6 +63,9 @@ public static class ImagenesAvanzadas
 
     public static Resultado Convertir(string ruta)
     {
+        var original = new FileInfo(ruta);
+        if (!original.Exists) throw new FileNotFoundException("La imagen ya no existe", ruta);
+        if (original.Length > 512L * 1024 * 1024) throw new InvalidDataException("La imagen supera el límite de 512 MB para conversión local");
         Directory.CreateDirectory(CarpetaCache);
         string destino = Path.Combine(CarpetaCache, Clave(ruta) + ".png");
         int ancho = 0, alto = 0, fotogramas = 1;
