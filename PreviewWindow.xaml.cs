@@ -1,4 +1,6 @@
 using System;
+using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Windows;
@@ -42,6 +44,13 @@ public partial class PreviewWindow : Window
     private int _giroImagen;
     private bool _reflejoHorizontal;
     private bool _reflejoVertical;
+    private bool _skinMinecraftPosible;
+    private bool _enSkinMinecraft;
+    private int _indiceMostrado;
+    private int _totalMostrado;
+    private bool _navegableMostrado;
+    private bool _cerrando;
+    private bool _cerrada;
 
     public bool Fijado => _fijado;
     public bool VisibleReal => _vistaRealMostrada && IsVisible;
@@ -50,11 +59,15 @@ public partial class PreviewWindow : Window
     public PreviewWindow(VistaController controlador, ServidorAssets servidor, Config config)
     {
         InitializeComponent();
-        EntradaTeclado.VistaHandle = new WindowInteropHelper(this).Handle;
         _controlador = controlador;
         _servidor = servidor;
         _config = config;
-        foreach (var menu in new[] { BVista.ContextMenu, BImagen.ContextMenu })
+        // El HWND se crea aquí para que el gancho global reconozca la vista desde el inicio.
+        SourceInitialized += (_, _) => ConectarHandleVista();
+        var helper = new WindowInteropHelper(this);
+        helper.EnsureHandle();
+        if (EntradaTeclado.VistaHandle == IntPtr.Zero) EntradaTeclado.VistaHandle = helper.Handle;
+        foreach (var menu in new[] { BVista.ContextMenu, BImagen.ContextMenu, CMArchivo, CMNavegar, CMVer, CMImagen, CMAyuda })
         {
             if (menu == null) continue;
             menu.Opened += (_, _) => _menuNativoAbierto = true;
@@ -69,16 +82,37 @@ public partial class PreviewWindow : Window
             {
                 Dispatcher.BeginInvoke(() =>
                 {
+                    if (_cerrada) return;
                     Web.UpdateLayout();
                     Web.InvalidateVisual();
                 }, DispatcherPriority.Render);
             }
         };
+        // El cierre puede empezar por Alt+F4, por el proceso del navegador o
+        // desde el controlador. Marcar _cerrando desde Closing evita que un
+        // Deactivated tardío toque la ventana mientras WPF ya la está cerrando.
+        Closing += (_, _) =>
+        {
+            ServidorAssets.Registrar("VENTANA Closing");
+            _cerrando = true;
+            _vistaRealMostrada = false;
+        };
         Closed += (_, _) =>
         {
+            ServidorAssets.Registrar("VENTANA Closed");
+            _cerrando = true;
+            _cerrada = true;
+            _cargaId++;
+            _vistaRealMostrada = false;
             _navegado = false;
             _relojMeta.Stop();
-            EntradaTeclado.VistaHandle = IntPtr.Zero;
+            if (EntradaTeclado.VistaHandle == new WindowInteropHelper(this).Handle) EntradaTeclado.VistaHandle = IntPtr.Zero;
+            if (_info != null)
+            {
+                var info = _info;
+                _info = null;
+                try { info.Close(); } catch { }
+            }
             // No conservar una superficie usada: cada apertura crea otra limpia.
             try { Web.Dispose(); } catch { }
         };
@@ -86,23 +120,82 @@ public partial class PreviewWindow : Window
         // la aplicación queda en la bandeja y el espacio vuelve a abrirla.
         Deactivated += (_, _) =>
         {
+            ServidorAssets.Registrar("DEACTIVATED vistaMostrada=" + _vistaRealMostrada + " cargada=" + IsLoaded +
+                " fijado=" + _fijado + " menu=" + _menuNativoAbierto + " info=" + (_info != null) + " pip=" + _pipActivo +
+                " qa=" + _mantenerVisibleQa + " cerrando=" + _cerrando);
             // Copiar, consultar Info o pasar a otra app no debe cerrar una vista fijada.
-            if (_vistaRealMostrada && IsLoaded && !_fijado && !_menuNativoAbierto && _info == null && !_pipActivo && !_mantenerVisibleQa) _controlador.Cerrar();
+            // _cerrando evita la reentrada Deactivated → Cerrar → Close mientras se cierra.
+            if (_cerrando || _cerrada) return;
+            if (_vistaRealMostrada && IsLoaded && !_fijado && !_menuNativoAbierto && _info == null && !_pipActivo && !_mantenerVisibleQa)
+            {
+                try { _controlador.Cerrar(); }
+                catch (Exception ex) { ServidorAssets.Registrar("DEACTIVATED cierre: " + ex.Message); }
+            }
         };
+    }
+
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        _cerrando = true;
+        _vistaRealMostrada = false;
+        base.OnClosing(e);
+    }
+
+    private void ConectarHandleVista()
+    {
+        if (_cerrada) return;
+        IntPtr hwnd = new WindowInteropHelper(this).Handle;
+        EntradaTeclado.VistaHandle = hwnd;
+        if (hwnd != IntPtr.Zero)
+        {
+            var fuente = HwndSource.FromHwnd(hwnd);
+            fuente?.AddHook(WndProcVista);
+        }
+    }
+
+    private IntPtr WndProcVista(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        const int WmXButtonDown = 0x020B;
+        if (msg == WmXButtonDown && !_cerrando && !_cerrada)
+        {
+            int boton = (int)((wParam.ToInt64() >> 16) & 0xFFFF);
+            if (boton == 1) { _controlador.Atras(); handled = true; }
+            else if (boton == 2) { _controlador.Adelante(); handled = true; }
+        }
+        return IntPtr.Zero;
     }
 
     /// <summary>Crea el entorno WebView2 una sola vez y conecta el servidor local.</summary>
     public async System.Threading.Tasks.Task InicializarAsync()
     {
+        if (_cerrada || _cerrando) return;
         if (Web.CoreWebView2 != null) return;
         ServidorAssets.Registrar("INIT inicio");
         string carpetaUsuario = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Vistia", "WebView2");
+        // Variable propia de QA: no reenviar WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS
+        // (el entorno de WebView2 lo lee por su cuenta y duplicarlo rompe el inicio).
+        string cdp = (Environment.GetEnvironmentVariable("VISTIA_CDP_PUERTO") ?? "").Trim();
+        bool usarCdp = int.TryParse(cdp, out int puertoCdp) && puertoCdp >= 1 && puertoCdp <= 65535;
+        string extraNavegador = usarCdp ? " --remote-debugging-port=" + puertoCdp : "";
+        // Con CDP se usa una carpeta de datos propia: el navegador en ejecución de
+        // la instancia instalada no admite argumentos distintos (0x8007139F).
+        if (usarCdp) carpetaUsuario += "-qa";
         var opciones = new Microsoft.Web.WebView2.Core.CoreWebView2EnvironmentOptions
         {
-            AdditionalBrowserArguments = "--autoplay-policy=no-user-gesture-required"
+            AdditionalBrowserArguments = "--autoplay-policy=no-user-gesture-required" + extraNavegador
         };
-        var env = await Microsoft.Web.WebView2.Core.CoreWebView2Environment.CreateAsync(null, carpetaUsuario, opciones);
+        Microsoft.Web.WebView2.Core.CoreWebView2Environment env;
+        try
+        {
+            env = await Microsoft.Web.WebView2.Core.CoreWebView2Environment.CreateAsync(null, carpetaUsuario, opciones);
+        }
+        catch (Exception ex)
+        {
+            ServidorAssets.Registrar("INIT entorno error: " + ex.Message);
+            throw;
+        }
+        if (_cerrada || _cerrando) return; // la ventana se cerró mientras se creaba el entorno
         CoreWebView2EnvironmentWrapper.Actual = env;
         ServidorAssets.Registrar("INIT entorno creado, esperando navegador");
 
@@ -110,6 +203,7 @@ public partial class PreviewWindow : Window
         // pantalla (sin robar foco) para que el navegador pueda engancharse.
         if (!IsLoaded)
         {
+            if (_cerrada || _cerrando) return;
             Left = -32000; Top = 0;
             ShowActivated = false;
             Show();
@@ -119,6 +213,7 @@ public partial class PreviewWindow : Window
         // Si otra instancia recién muerta aún suelta la carpeta de datos, reintenta
         for (int intento = 1; ; intento++)
         {
+            if (_cerrada || _cerrando) return;
             try
             {
                 await Web.EnsureCoreWebView2Async(env);
@@ -128,16 +223,20 @@ public partial class PreviewWindow : Window
             {
                 ServidorAssets.Registrar("INIT reintento " + intento + ": " + ex.Message);
                 await System.Threading.Tasks.Task.Delay(1500);
+                if (_cerrada || _cerrando) return;
             }
         }
+        if (_cerrada || _cerrando) return;
         Hide();
         ServidorAssets.Registrar("INIT navegador listo");
         var nucleo = Web.CoreWebView2;
+        if (nucleo == null) return;
         _servidor.Conectar(nucleo);
         nucleo.Settings.AreDefaultContextMenusEnabled = false;
         nucleo.Settings.IsStatusBarEnabled = false;
         nucleo.Settings.IsZoomControlEnabled = false;
         nucleo.Settings.AreDevToolsEnabled = false;
+        nucleo.Settings.AreBrowserAcceleratorKeysEnabled = false;
         nucleo.NewWindowRequested += NuevaVentanaSolicitada;
         nucleo.WebMessageReceived += MensajeDelVisor;
         nucleo.NavigationStarting += NavegacionIniciada;
@@ -156,6 +255,7 @@ public partial class PreviewWindow : Window
 
     private void NavegacionIniciada(object? s, Microsoft.Web.WebView2.Core.CoreWebView2NavigationStartingEventArgs e)
     {
+        if (_cerrando || _cerrada) { e.Cancel = true; return; }
         ServidorAssets.Registrar("NAV-INICIO " + e.Uri);
         if (!EsUrlVisor(e.Uri))
         {
@@ -176,6 +276,7 @@ public partial class PreviewWindow : Window
     private void NavegacionCompletada(object? s, Microsoft.Web.WebView2.Core.CoreWebView2NavigationCompletedEventArgs e)
     {
         ServidorAssets.Registrar("NAV-FIN ok=" + e.IsSuccess + " " + (e.IsSuccess ? "" : e.WebErrorStatus));
+        if (_cerrando || _cerrada) return;
         if (_navegacionCancelada)
         {
             _navegacionCancelada = false;
@@ -194,9 +295,21 @@ public partial class PreviewWindow : Window
     {
         ServidorAssets.Registrar("WEBVIEW-PROCESO fallo=" + e.ProcessFailedKind);
         _navegado = false;
-        // Cerrar fuerza al controlador a liberar esta instancia. La siguiente
+        if (_cerrando || _cerrada) return;
+        // Aviso honesto antes de que el controlador libere esta instancia; la próxima
         // apertura crea WebView2 de nuevo en vez de reutilizar un proceso muerto.
-        try { if (IsLoaded) Close(); } catch { }
+        try
+        {
+            Cargando.Text = "El motor de vista se detuvo. Vuelve a abrir el archivo para intentarlo de nuevo.";
+            Cargando.Visibility = Visibility.Visible;
+        }
+        catch { }
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            if (_cerrando || _cerrada) return;
+            try { _controlador.Cerrar(); }
+            catch (Exception ex) { ServidorAssets.Registrar("WEBVIEW-PROCESO cierre: " + ex.Message); }
+        }), DispatcherPriority.Background);
     }
 
     private void NuevaVentanaSolicitada(object? s, Microsoft.Web.WebView2.Core.CoreWebView2NewWindowRequestedEventArgs e)
@@ -219,6 +332,7 @@ public partial class PreviewWindow : Window
 
     private void MensajeDelVisor(object? s, Microsoft.Web.WebView2.Core.CoreWebView2WebMessageReceivedEventArgs e)
     {
+        if (_cerrando || _cerrada) return;
         try
         {
             using var doc = System.Text.Json.JsonDocument.Parse(e.WebMessageAsJson);
@@ -229,7 +343,13 @@ public partial class PreviewWindow : Window
                 case "listo":
                     Cargando.Text = "Cargando vista...";
                     Cargando.Visibility = Visibility.Hidden;
-                    if (_modo != ModoVista.ImagenNativa) Web.Visibility = Visibility.Visible;
+                    if (_modo != ModoVista.ImagenNativa)
+                    {
+                        Web.Visibility = Visibility.Visible;
+                        // La vista web toma el foco del teclado: ←/→, F11, Ctrl+… y el
+                        // reproductor funcionan sin necesitar un clic previo dentro.
+                        try { Web.Focus(); } catch { }
+                    }
                     ServidorAssets.Registrar("LISTO");
                     break;
                 case "estado-recibido":
@@ -278,22 +398,90 @@ public partial class PreviewWindow : Window
                 case "carpeta-volver":
                     _controlador.CarpetaVolver();
                     break;
+                case "nav-atras":
+                    _controlador.Atras();
+                    break;
+                case "nav-adelante":
+                    _controlador.Adelante();
+                    break;
+                case "nav-subir":
+                    _controlador.Subir();
+                    break;
+                case "nav-ruta":
+                    _controlador.NavRuta(raiz.TryGetProperty("ruta", out var rutaNav) ? rutaNav.GetString() ?? "" : "");
+                    break;
+                case "alternar-tema":
+                    _controlador.AlternarTema();
+                    break;
                 case "pip-estado":
                     _pipActivo = raiz.TryGetProperty("valor", out var pip) && pip.GetBoolean();
                     break;
                 case "pantalla-completa":
                     AlternarPantallaCompleta();
                     break;
+                case "atajo":
+                    AtajoDesdeVisor(raiz.TryGetProperty("accion", out var accionAtajo) ? accionAtajo.GetString() ?? "" : "");
+                    break;
             }
         }
         catch (Exception ex) { ServidorAssets.Registrar("MENSAJE " + ex.Message); }
     }
+
+    /// <summary>Atajos que llegan del teclado dentro del visor WebView2 (allí WPF no ve las teclas).</summary>
+    private void AtajoDesdeVisor(string accion)
+    {
+        if (_cerrando || _cerrada) return;
+        switch (accion)
+        {
+            case "fijar": AlternarFijado(); break;
+            case "info": AbrirInformacion(); break;
+            case "editor": AbrirEditor(); break;
+            case "pantalla-completa": AlternarPantallaCompleta(); break;
+            case "zoom-mas": CambiarZoom(1.15); break;
+            case "zoom-menos": CambiarZoom(1 / 1.15); break;
+            case "zoom-reset": RestablecerZoom(); break;
+            case "anterior": _controlador.Navegar(-1); break;
+            case "siguiente": _controlador.Navegar(1); break;
+            case "enter":
+                _controlador.AbrirConApp();
+                if (!_fijado) _controlador.Cerrar();
+                break;
+        }
+    }
+
+    /// <summary>Envía al visor el estado de navegación (atrás/adelante/migas) sin recargar.</summary>
+    public void ActualizarNav(string navJson)
+    {
+        if (_cerrando || _cerrada || string.IsNullOrEmpty(navJson)) return;
+        try
+        {
+            bool puedeAtras = false, puedeAdelante = false, puedeSubir = false;
+            using (var doc = System.Text.Json.JsonDocument.Parse(navJson))
+            {
+                if (doc.RootElement.TryGetProperty("puedeAtras", out var pa)) puedeAtras = pa.ValueKind == System.Text.Json.JsonValueKind.True;
+                if (doc.RootElement.TryGetProperty("puedeAdelante", out var pd)) puedeAdelante = pd.ValueKind == System.Text.Json.JsonValueKind.True;
+                if (doc.RootElement.TryGetProperty("puedeSubir", out var ps)) puedeSubir = ps.ValueKind == System.Text.Json.JsonValueKind.True;
+            }
+            BAtras.IsEnabled = puedeAtras;
+            BAdelante.IsEnabled = puedeAdelante;
+            MNAtras.IsEnabled = puedeAtras;
+            MNDelante.IsEnabled = puedeAdelante;
+            MNSubir.IsEnabled = puedeSubir;
+            if (!_navegado || Web.CoreWebView2 == null) return;
+            Web.CoreWebView2.PostWebMessageAsJson("{\"cmd\":\"nav\",\"nav\":" + navJson + "}");
+        }
+        catch (Exception ex) { ServidorAssets.Registrar("NAV-MSG EXCEPCION: " + ex.Message); }
+    }
+
+    private void Atras_Click(object sender, RoutedEventArgs e) => _controlador.Atras();
+    private void Adelante_Click(object sender, RoutedEventArgs e) => _controlador.Adelante();
 
     /// <summary>Manda el estado DIRECTO ya publicado (zip interno) al visor sin esperar.</summary>
     public void EnviarEstadoAhora()
     {
         try
         {
+            if (_cerrando || _cerrada) return;
             if (!_navegado || Web.CoreWebView2 == null)
             {
                 ServidorAssets.Registrar("ESTADO-MSG omitido: el visor no está listo");
@@ -328,53 +516,101 @@ public partial class PreviewWindow : Window
         catch { }
     }
 
+    // Paleta Asfalto / Lienzo: oscuro grafito con dorado; claro lienzo con tinta.
+    private static readonly Color Tinta = Color.FromRgb(0x2B, 0x24, 0x1C);
+    private static readonly Color Dorado = Color.FromRgb(0xFF, 0xC9, 0x3C);
+    private static readonly Color Asfalto = Color.FromRgb(0x0D, 0x0E, 0x0F);
+
+    public void RefrescarTemaVisual()
+    {
+        if (_cerrando || _cerrada) return;
+        try { AplicarTema(); } catch (Exception ex) { ServidorAssets.Registrar("TEMA EXCEPCION: " + ex.Message); }
+    }
+
     private void AplicarTema()
     {
+        if (_cerrando || _cerrada) return;
         bool oscuro = _config.TemaEfectivo == "oscuro";
-        var papel = new SolidColorBrush(oscuro ? Color.FromRgb(0x1F, 0x1A, 0x16) : Color.FromRgb(0xF7, 0xF1, 0xE7));
-        var barra = new SolidColorBrush(oscuro ? Color.FromRgb(0x2A, 0x24, 0x20) : Color.FromRgb(0xED, 0xE3, 0xD5));
-        var tinta = new SolidColorBrush(oscuro ? Color.FromRgb(0xE8, 0xDF, 0xD4) : Color.FromRgb(0x2E, 0x26, 0x20));
-        var suave = new SolidColorBrush(oscuro ? Color.FromRgb(0xA8, 0x98, 0x86) : Color.FromRgb(0x7A, 0x6A, 0x5A));
-        Marco.Background = papel;
-        Background = papel; // sin transparencia: la ventana misma es el papel
-        Zona.Background = papel;
-        // Transparente en WebView2 puede quedar negro según el compositor/GPU.
-        // El color sólido también evita destellos mientras llega el primer frame.
-        Web.DefaultBackgroundColor = System.Drawing.Color.FromArgb(255, papel.Color.R, papel.Color.G, papel.Color.B);
-        Marco.BorderBrush = new SolidColorBrush(Color.FromRgb(0xC0, 0x5A, 0x32));
+        var fondo = new SolidColorBrush(oscuro ? Asfalto : Color.FromRgb(0xF3, 0xF4, 0xF1));
+        var barra = new SolidColorBrush(oscuro ? Color.FromRgb(0x16, 0x18, 0x1B) : Color.FromRgb(0xFA, 0xFB, 0xF8));
+        var panel = new SolidColorBrush(oscuro ? Color.FromRgb(0x1D, 0x20, 0x24) : Color.FromRgb(0xFF, 0xFF, 0xFF));
+        var menu = new SolidColorBrush(oscuro ? Color.FromRgb(0x15, 0x17, 0x1A) : Color.FromRgb(0xFC, 0xFC, 0xFA));
+        var linea = new SolidColorBrush(oscuro ? Color.FromRgb(0x2C, 0x31, 0x37) : Color.FromRgb(0xD3, 0xD7, 0xCE));
+        var tinta = new SolidColorBrush(oscuro ? Color.FromRgb(0xF4, 0xF1, 0xEA) : Tinta);
+        var suave = new SolidColorBrush(oscuro ? Color.FromRgb(0x9A, 0xA3, 0xAD) : Color.FromRgb(0x62, 0x6A, 0x64));
+        var acento = new SolidColorBrush(Dorado);
+        var acentoTexto = new SolidColorBrush(oscuro ? Dorado : Color.FromRgb(0x7A, 0x56, 0x00));
+        Marco.Background = fondo;
+        Background = fondo; // color sólido: evita destellos y transparencia negra en WebView2
+        Zona.Background = fondo;
+        Web.DefaultBackgroundColor = System.Drawing.Color.FromArgb(255, fondo.Color.R, fondo.Color.G, fondo.Color.B);
+        Marco.BorderBrush = linea;
         Barra.Background = barra;
+        Barra.BorderBrush = linea;
+        BarraMenu.Background = menu;
+        BarraMenu.BorderBrush = linea;
+        TMarcaMenu.Foreground = suave;
+        MenuFondoRecurso(menu, linea);
         TNombre.Foreground = tinta;
         TMeta.Foreground = suave;
         TPos.Foreground = suave;
         Cargando.Foreground = suave;
-        Resources["BotonFondo"] = barra;
+        AcentoBarra.Background = acento;
+        Resources["BotonFondo"] = panel;
         Resources["BotonTexto"] = tinta;
-        Resources["BotonLinea"] = new SolidColorBrush(oscuro ? Color.FromRgb(0x55, 0x49, 0x3D) : Color.FromRgb(0xC9, 0xBB, 0xA6));
-        Resources["MenuFondo"] = papel;
-        BTema.Header = "Tema: " + (_config.tema == "auto" ? "automático (" + _config.TemaEfectivo + ")" : _config.tema);
+        Resources["BotonLinea"] = linea;
+        Resources["BotonHover"] = new SolidColorBrush(oscuro ? Color.FromRgb(0x26, 0x2A, 0x30) : Color.FromRgb(0xEE, 0xF0, 0xEA));
+        Resources["BotonPresion"] = new SolidColorBrush(oscuro ? Color.FromRgb(0x33, 0x38, 0x3F) : Color.FromRgb(0xE2, 0xE5, 0xDD));
+        Resources["Acento"] = acento;
+        Resources["AcentoTexto"] = acentoTexto;
+        Resources["SobreAcento"] = new SolidColorBrush(Tinta);
+        Resources["MenuFondo"] = menu;
+        Resources["MenuLinea"] = new SolidColorBrush(oscuro ? Color.FromRgb(0x3A, 0x40, 0x47) : Color.FromRgb(0xBF, 0xC5, 0xBA));
+        Resources["PrimarioFondo"] = new SolidColorBrush(oscuro ? Dorado : Tinta);
+        Resources["PrimarioTexto"] = new SolidColorBrush(oscuro ? Tinta : Color.FromRgb(0xFA, 0xF8, 0xF2));
+        Resources["PrimarioHover"] = new SolidColorBrush(oscuro ? Color.FromRgb(0xFF, 0xD9, 0x6B) : Color.FromRgb(0x43, 0x38, 0x2C));
+        Resources["PrimarioPresion"] = new SolidColorBrush(oscuro ? Color.FromRgb(0xEB, 0xB4, 0x24) : Color.FromRgb(0x1F, 0x1A, 0x14));
+        Resources["FocoPrimario"] = new SolidColorBrush(oscuro ? Tinta : Dorado);
+        string actual = _config.tema == "auto" ? "automático (" + _config.TemaEfectivo + ")" : _config.tema;
+        BTema.Header = "Cambiar tema (" + actual + ")";
+        MVTema.Header = "Cambiar tema";
+        MVTemaAuto.IsChecked = _config.tema == "auto";
+        MVTemaClaro.IsChecked = _config.tema == "claro";
+        MVTemaOscuro.IsChecked = _config.tema == "oscuro";
+        MFijar.Header = _fijado ? "Desfijar vista" : "Fijar vista";
+        MNAtras.IsEnabled = _controlador.PuedeAtras;
+        MNDelante.IsEnabled = _controlador.PuedeAdelante;
     }
 
-    private static Color oscurroHelper() =>
-        Color.FromRgb(0x1F, 0x1A, 0x16); // reservado
+    private void MenuFondoRecurso(System.Windows.Media.Brush fondo, System.Windows.Media.Brush linea)
+    {
+        try
+        {
+            Resources["MenuFondo"] = fondo;
+            Resources["MenuLinea"] = linea;
+        }
+        catch { }
+    }
 
     /// <summary>Muestra un archivo (ruta ya validada por el controlador).</summary>
     public void MostrarArchivo(string ruta, ModoVista modo, string icono, string rutaOriginal, int indice, int total, bool navegable)
     {
+        if (_cerrando || _cerrada) return;
         EnviarVisor("stop"); // ningún medio queda sonando al cambiar de archivo o de modo
         _modo = modo;
         _rutaActual = ruta;
+        _indiceMostrado = indice;
+        _totalMostrado = total;
+        _navegableMostrado = navegable;
         _cargaId++;
         _escala = 1.0;
         _giroImagen = 0;
         _reflejoHorizontal = _reflejoVertical = false;
         _vistaAlterna = false;
         _dividiendo = false;
-        BCodigo.Header = "Código";
-        BDividir.Header = "Dividir";
-        BCodigo.Visibility = modo is ModoVista.Html or ModoVista.Markdown ? Visibility.Visible : Visibility.Collapsed;
-        BDividir.Visibility = modo == ModoVista.Html ? Visibility.Visible : Visibility.Collapsed;
-        BMinecraft.Visibility = EsPngCompatibleMinecraft(ruta, modo) ? Visibility.Visible : Visibility.Collapsed;
-        BImagen.Visibility = modo == ModoVista.ImagenNativa ? Visibility.Visible : Visibility.Collapsed;
+        _enSkinMinecraft = false;
+        _skinMinecraftPosible = EsPngCompatibleMinecraft(ruta, modo);
+        ActualizarControlesVista();
         ActualizarMenuImagen();
 
         AplicarTema();
@@ -383,12 +619,25 @@ public partial class PreviewWindow : Window
         Cargando.Visibility = Visibility.Hidden;
         TPos.Text = navegable && total > 1 ? $"{indice + 1} de {total}" : "";
 
-        var fi = new FileInfo(ruta);
-        TNombre.Text = Path.GetFileName(ruta);
+        TNombre.Text = NombreVisible(ruta);
         string tipo = TipoBonito(ruta, modo);
-        string tam = Directory.Exists(ruta) ? "Carpeta" : TamañoHumano(fi.Exists ? fi.Length : 0);
+        bool esCarpeta = Directory.Exists(ruta);
+        var fi = new FileInfo(ruta);
+        string tam;
+        DateTime modificado;
+        if (esCarpeta)
+        {
+            var di = new DirectoryInfo(ruta);
+            tam = "Carpeta";
+            modificado = di.Exists ? di.LastWriteTime : DateTime.Now;
+        }
+        else
+        {
+            tam = TamañoHumano(fi.Exists ? fi.Length : 0);
+            modificado = fi.Exists ? fi.LastWriteTime : DateTime.Now;
+        }
         string nivel = PreviewRouter.NivelTexto(PreviewRouter.Analizar(ruta).Nivel);
-        _metaBase = $"{tipo}  |  {tam}  |  {(fi.Exists ? fi.LastWriteTime : DateTime.Now):yyyy-MM-dd HH:mm}  |  {nivel}";
+        _metaBase = $"{tipo}  |  {tam}  |  {modificado:yyyy-MM-dd HH:mm}  |  {nivel}";
         ActualizarMeta();
 
         _ajusteAspectoPermitido = true;
@@ -433,23 +682,44 @@ public partial class PreviewWindow : Window
         _vistaRealMostrada = true;
     }
 
-    /// <summary>Cierra y libera la vista; la próxima apertura crea otra limpia.</summary>
+    /// <summary>Cierra y libera la vista; la próxima apertura crea otra limpia. Idempotente.</summary>
     public void Dormir()
     {
+        ServidorAssets.Registrar("DORMIR entra cerrando=" + _cerrando + " cerrada=" + _cerrada);
+        if (_cerrando || _cerrada) return;
+        _cerrando = true;
         _cargaId++; // una carga tardía no puede reaparecer después de cerrar
-        SalirPantallaCompleta();
+        _vistaRealMostrada = false;
+        // Si estaba en pantalla completa, la ventana se destruye: no se toca su
+        // WindowState/Visibility mientras WPF pueda estar cerrándola.
+        _pantallaCompleta = false;
         if (_info != null)
         {
-            try { _info.Close(); } catch { }
+            var info = _info;
             _info = null;
+            try { info.Close(); } catch { }
         }
         EnviarVisor("stop");
         _relojMeta.Stop();
-        // Cerrar y liberar: ocultar esta ventana dejaba superficies negras al reabrir.
-        Web.Visibility = Visibility.Collapsed;
-        Img.Visibility = Visibility.Collapsed;
-        Cargando.Visibility = Visibility.Hidden;
-        Close();
+        // El cierre real se programa en el dispatcher: si venimos de Deactivated
+        // (WmActivate) no se llama a Close() de forma reentrante dentro del cierre.
+        try
+        {
+            Dispatcher.BeginInvoke(new Action(CerrarSiSigueViva), DispatcherPriority.Normal);
+        }
+        catch (Exception ex)
+        {
+            ServidorAssets.Registrar("DORMIR EXCEPCION: " + ex.Message);
+        }
+    }
+
+    private void CerrarSiSigueViva()
+    {
+        if (_cerrada) return;
+        ServidorAssets.Registrar("CERRAR-SI-VIVA");
+        try { Close(); }
+        catch (InvalidOperationException) { /* WPF ya inició el cierre de esta ventana */ }
+        catch (Exception ex) { ServidorAssets.Registrar("DORMIR Close EXCEPCION: " + ex.Message); }
     }
 
     /// <summary>Estado nuevo al visor ya cargado (sin re-navegar): Office instantáneo.</summary>
@@ -518,7 +788,7 @@ public partial class PreviewWindow : Window
                 return final;
             });
 
-            if (id != _cargaId) return; // llegó otro archivo mientras tanto
+            if (id != _cargaId || _cerrando || _cerrada) return; // llegó otro archivo o se cerró la vista
             Img.Source = fuente;
             Img.Visibility = Visibility.Visible;
             Cargando.Visibility = Visibility.Hidden;
@@ -534,7 +804,7 @@ public partial class PreviewWindow : Window
         }
         catch (Exception ex)
         {
-            if (id == _cargaId)
+            if (id == _cargaId && !_cerrando && !_cerrada)
             {
                 ServidorAssets.Registrar("IMAGEN error id=" + id + " " + ex.Message);
                 Img.Visibility = Visibility.Collapsed;
@@ -632,19 +902,55 @@ public partial class PreviewWindow : Window
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
         base.OnPreviewKeyDown(e);
+        if (_cerrando || _cerrada) return;
+        // F11 funciona siempre que la ventana tenga el foco, aunque el visor tenga un control activo.
+        if (e.Key == Key.F11 && Keyboard.Modifiers == ModifierKeys.None)
+        {
+            e.Handled = true;
+            AlternarPantallaCompleta();
+            return;
+        }
         if (EntradaTeclado.InteractivoEnVisor) return;
+        // Alt+← / Alt+→: historial real de vistas (no confundir con ←/→ de archivo).
+        if ((Keyboard.Modifiers & ModifierKeys.Alt) == ModifierKeys.Alt)
+        {
+            var teclaAlt = e.Key == Key.System ? e.SystemKey : e.Key;
+            if (teclaAlt == Key.Left) { e.Handled = true; _controlador.Atras(); return; }
+            if (teclaAlt == Key.Right) { e.Handled = true; _controlador.Adelante(); return; }
+        }
         if ((Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
         {
-            if (e.Key == Key.F)
+            switch (e.Key)
             {
-                e.Handled = true;
-                Fijar_Click(this, new RoutedEventArgs());
-                return;
+                case Key.F: e.Handled = true; AlternarFijado(); return;
+                case Key.I: e.Handled = true; AbrirInformacion(); return;
+                case Key.E: e.Handled = true; AbrirEditor(); return;
+                case Key.OemPlus:
+                case Key.Add: e.Handled = true; CambiarZoom(1.15); return;
+                case Key.OemMinus:
+                case Key.Subtract: e.Handled = true; CambiarZoom(1 / 1.15); return;
+                case Key.D0:
+                case Key.NumPad0: e.Handled = true; RestablecerZoom(); return;
             }
-            if (e.Key == Key.I)
+        }
+        // Reproductor multimedia: si el foco sigue en la ventana (no en WebView2),
+        // sus teclas propias se reenvían al reproductor en vez de cambiar de archivo.
+        if (_modo == ModoVista.Media && Keyboard.Modifiers == ModifierKeys.None)
+        {
+            string? teclaMedia = e.Key switch
+            {
+                Key.Left => "ArrowLeft", Key.Right => "ArrowRight",
+                Key.Up => "ArrowUp", Key.Down => "ArrowDown",
+                Key.J => "j", Key.L => "l", Key.K => "k", Key.M => "m",
+                Key.F => "f", Key.P => "p", Key.Home => "Home", Key.End => "End",
+                Key.D0 => "0", Key.D1 => "1", Key.D2 => "2", Key.D3 => "3", Key.D4 => "4",
+                Key.D5 => "5", Key.D6 => "6", Key.D7 => "7", Key.D8 => "8", Key.D9 => "9",
+                _ => null
+            };
+            if (teclaMedia != null)
             {
                 e.Handled = true;
-                Info_Click(this, new RoutedEventArgs());
+                EnviarTeclaReproductor(teclaMedia);
                 return;
             }
         }
@@ -685,16 +991,33 @@ public partial class PreviewWindow : Window
         // Rueda normal = desplazamiento del visor. Zoom solo con Ctrl+rueda.
         if ((Keyboard.Modifiers & ModifierKeys.Control) != ModifierKeys.Control) return;
         double paso = e.Delta > 0 ? 1.15 : 1 / 1.15;
+        CambiarZoom(paso);
+        e.Handled = true;
+    }
+
+    private void CambiarZoom(double factor)
+    {
         if (_modo == ModoVista.ImagenNativa && Img.Source != null)
         {
-            _escala = Math.Clamp(_escala * paso, 0.2, 8);
+            _escala = Math.Clamp(_escala * factor, 0.2, 8);
             AplicarTransformacionImagen();
-            e.Handled = true;
         }
         else if (Web.Visibility == Visibility.Visible && Web.CoreWebView2 != null)
         {
-            try { Web.ZoomFactor = Math.Clamp(Web.ZoomFactor * paso, 0.25, 5); } catch { }
-            e.Handled = true;
+            try { Web.ZoomFactor = Math.Clamp(Web.ZoomFactor * factor, 0.25, 5); } catch { }
+        }
+    }
+
+    private void RestablecerZoom()
+    {
+        if (Web.Visibility == Visibility.Visible && Web.CoreWebView2 != null)
+        {
+            try { Web.ZoomFactor = 1.0; } catch { }
+        }
+        else if (_modo == ModoVista.ImagenNativa && Img.Source != null)
+        {
+            _escala = 1.0;
+            AplicarTransformacionImagen();
         }
     }
 
@@ -703,10 +1026,16 @@ public partial class PreviewWindow : Window
         try { Web.CoreWebView2?.PostWebMessageAsJson("{\"cmd\":\"" + cmd + "\"}"); } catch { }
     }
 
-    // El gancho global recibe estas teclas aunque Word/PDF/WebView2 tenga el foco.
-    public void TeclaDesdeGancho(uint vk, bool combinacionEspacioV = false)
+    private void EnviarTeclaReproductor(string tecla)
     {
-        if (EntradaTeclado.TextoEnVisor || (!combinacionEspacioV && EntradaTeclado.InteractivoEnVisor)) return;
+        try { Web.CoreWebView2?.PostWebMessageAsJson("{\"cmd\":\"media-tecla\",\"tecla\":\"" + tecla + "\"}"); } catch { }
+    }
+
+    // El gancho global recibe estas teclas aunque Word/PDF/WebView2 tenga el foco.
+    public void TeclaDesdeGancho(uint vk)
+    {
+        if (_cerrando || _cerrada) return;
+        if (EntradaTeclado.TextoEnVisor || EntradaTeclado.InteractivoEnVisor) return;
         if (vk == 0x20)
         {
             if (_fijado) AvisarQueEstaFijada();
@@ -738,13 +1067,81 @@ public partial class PreviewWindow : Window
         catch { return false; }
     }
 
+    /// <summary>Sincroniza las entradas de los menús (superior, barra inferior y contextuales) con el modo actual.</summary>
+    private void ActualizarControlesVista()
+    {
+        bool esHtml = _modo == ModoVista.Html && !_enSkinMinecraft;
+        bool esMd = _modo == ModoVista.Markdown && !_enSkinMinecraft;
+        bool esImagen = _modo == ModoVista.ImagenNativa && !_enSkinMinecraft;
+        bool skin = _skinMinecraftPosible && (esImagen || _enSkinMinecraft);
+
+        Visibility visImagen = esImagen ? Visibility.Visible : Visibility.Collapsed;
+        BImagen.Visibility = visImagen;
+        BMImagen.Visibility = visImagen;
+
+        Visibility visCodigo = (esHtml || esMd) ? Visibility.Visible : Visibility.Collapsed;
+        Visibility visDividir = esHtml ? Visibility.Visible : Visibility.Collapsed;
+        BCodigo.Visibility = visCodigo;
+        BDividir.Visibility = visDividir;
+        MVCodigo.Visibility = visCodigo;
+        MVDividir.Visibility = visDividir;
+
+        string etiquetaCodigo = _vistaAlterna
+            ? (esHtml ? "Volver a página" : "Volver a Markdown")
+            : (esHtml ? "Ver código" : "Ver Markdown");
+        string etiquetaDividir = _dividiendo ? "Unir página y código" : "Dividir página y código";
+        BCodigo.Header = _vistaAlterna ? (esHtml ? "Página" : "Markdown") : "Código";
+        BDividir.Header = _dividiendo ? "Unir" : "Dividir";
+        MVCodigo.Header = etiquetaCodigo;
+        MVDividir.Header = etiquetaDividir;
+
+        Visibility visSkin = skin ? Visibility.Visible : Visibility.Collapsed;
+        string etiquetaSkin = _enSkinMinecraft ? "Volver a imagen" : "Ver como skin de Minecraft";
+        BMinecraft.Visibility = visSkin;
+        BMinecraft.Header = etiquetaSkin;
+        MMinecraft.Visibility = visSkin;
+        MMinecraft.Header = etiquetaSkin;
+        SepImagenMinecraft.Visibility = visSkin;
+
+        bool hayCodigo = visCodigo == Visibility.Visible || visDividir == Visibility.Visible;
+        SepVerCodigo.Visibility = hayCodigo ? Visibility.Visible : Visibility.Collapsed;
+        SepVistaInferior.Visibility = (hayCodigo || visSkin == Visibility.Visible) ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private void Minecraft_Click(object sender, RoutedEventArgs e)
     {
-        if (_rutaActual == "" || !File.Exists(_rutaActual)) return;
+        if (_cerrando || _cerrada || _rutaActual == "" || !File.Exists(_rutaActual) || !_skinMinecraftPosible) return;
+        if (_enSkinMinecraft)
+        {
+            // Volver a la imagen nativa original (el PNG no se toca).
+            EnviarVisor("stop");
+            _enSkinMinecraft = false;
+            _modo = ModoVista.ImagenNativa;
+            _vistaAlterna = false;
+            _dividiendo = false;
+            _cargaId++;
+            _escala = 1.0;
+            _giroImagen = 0;
+            _reflejoHorizontal = _reflejoVertical = false;
+            ActualizarControlesVista();
+            ActualizarMenuImagen();
+            Web.Visibility = Visibility.Collapsed;
+            Img.Visibility = Visibility.Collapsed;
+            Img.Source = null;
+            Img.LayoutTransform = null;
+            Cargando.Text = "Cargando vista...";
+            Cargando.Visibility = Visibility.Visible;
+            CargarImagen(_rutaActual, _cargaId);
+            return;
+        }
         string json = "{\"modo\":\"skin\",\"nombre\":" + JsonEncoderEscape.Escape(Path.GetFileName(_rutaActual)) +
             ",\"ext\":\"png\",\"src\":\"/file/png\",\"tema\":\"" + _config.TemaEfectivo + "\",\"autogiro\":" + (_config.autogiro ? "true" : "false") + "}";
+        _enSkinMinecraft = true;
         _modo = ModoVista.ImagenWeb;
-        BImagen.Visibility = Visibility.Collapsed;
+        _vistaAlterna = false;
+        _dividiendo = false;
+        ActualizarControlesVista();
+        ActualizarMenuImagen();
         Img.Visibility = Visibility.Collapsed;
         Web.Visibility = Visibility.Collapsed;
         Cargando.Text = "Cargando vista...";
@@ -758,6 +1155,7 @@ public partial class PreviewWindow : Window
 
     public void EstablecerFijado(bool valor)
     {
+        if (_cerrando || _cerrada) return;
         _fijado = valor;
         Topmost = _fijado;
         BFijar.Content = _fijado ? "Desfijar" : "Fijar";
@@ -769,43 +1167,197 @@ public partial class PreviewWindow : Window
 
     private void Fijar_Click(object sender, RoutedEventArgs e) => AlternarFijado();
 
-    private async void Info_Click(object sender, RoutedEventArgs e)
+    private async void AbrirInformacion()
     {
-        if (_rutaActual == "") return;
+        if (_cerrando || _cerrada || _rutaActual == "") return;
         if (_info != null)
         {
-            try { _info.Close(); } catch { }
+            var abierta = _info;
             _info = null;
+            try { abierta.Close(); } catch { }
             return;
         }
         var ventana = new VentanaInfo(_rutaActual, _config.TemaEfectivo == "oscuro", _fijado);
         _info = ventana;
         ventana.Closed += (_, _) => { if (ReferenceEquals(_info, ventana)) _info = null; };
-        ventana.Show();
+        try { ventana.Show(); }
+        catch (Exception ex)
+        {
+            ServidorAssets.Registrar("INFO ventana: " + ex.Message);
+            _info = null;
+            return;
+        }
         try
         {
             var datos = await InformacionArchivo.ObtenerAsync(_rutaActual, _modo);
-            if (ReferenceEquals(_info, ventana))
+            if (ReferenceEquals(_info, ventana) && !_cerrando && !_cerrada)
                 ventana.Actualizar(datos.Select(d => new CampoInfo(d.Clave, d.Valor)));
         }
         catch (Exception ex)
         {
-            if (ReferenceEquals(_info, ventana))
+            if (ReferenceEquals(_info, ventana) && !_cerrando && !_cerrada)
                 ventana.Actualizar(new[] { new CampoInfo("Error", ex.Message) });
+        }
+    }
+
+    private void Info_Click(object sender, RoutedEventArgs e) => AbrirInformacion();
+
+    private void AbrirEditor()
+    {
+        if (_cerrando || _cerrada || _rutaActual == "") return;
+        try
+        {
+            Process.Start(new ProcessStartInfo("code", "\"" + _rutaActual + "\"") { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            ServidorAssets.Registrar("EDITOR " + ex.Message);
+            _controlador.AbrirConApp();
         }
     }
 
     private void MenuVista_Click(object sender, RoutedEventArgs e)
     {
-        if (BVista.ContextMenu != null) BVista.ContextMenu.IsOpen = true;
+        if (BVista.ContextMenu is { } menu)
+        {
+            menu.PlacementTarget = BVista;
+            menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Top;
+            menu.HorizontalOffset = 0;
+            menu.VerticalOffset = -4;
+            menu.IsOpen = true;
+        }
     }
 
     private void MenuImagen_Click(object sender, RoutedEventArgs e)
     {
-        if (BImagen.ContextMenu != null) BImagen.ContextMenu.IsOpen = true;
+        if (BImagen.ContextMenu is { } menu)
+        {
+            menu.PlacementTarget = BImagen;
+            menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Top;
+            menu.HorizontalOffset = 0;
+            menu.VerticalOffset = -4;
+            menu.IsOpen = true;
+        }
     }
 
+    // --- Barra de menús superior: abre el ContextMenu del botón ---
+    private void AbrirMenu_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is System.Windows.Controls.Button btn && btn.ContextMenu != null)
+        {
+            btn.ContextMenu.PlacementTarget = btn;
+            btn.ContextMenu.IsOpen = true;
+        }
+    }
+
+    // --- Archivo ---
+    private void AbrirEditor_Click(object sender, RoutedEventArgs e) => AbrirEditor();
+
+    private void AbrirCarpeta_Click(object sender, RoutedEventArgs e)
+    {
+        if (_rutaActual == "") return;
+        try
+        {
+            Process.Start(new ProcessStartInfo("explorer.exe", "/select,\"" + _rutaActual + "\"") { UseShellExecute = true });
+        }
+        catch { }
+    }
+
+    // --- Navegar ---
+    private void Subir_Click(object sender, RoutedEventArgs e) => _controlador.Subir();
+
+    private void Anterior_Click(object sender, RoutedEventArgs e) => _controlador.Navegar(-1);
+
+    private void Siguiente_Click(object sender, RoutedEventArgs e) => _controlador.Navegar(1);
+
+    private void Atajos_Click(object sender, RoutedEventArgs e)
+    {
+        System.Windows.MessageBox.Show(
+            "Cerrar vista: Esc o Espacio (fuera de un control)\n" +
+            "Historial: Alt+← / Alt+→  ·  Botones laterales del ratón\n" +
+            "Archivos: ← / →  ·  Abrir con su app: Enter\n" +
+            "Zoom: Ctrl+rueda · Ctrl++ / Ctrl+- / Ctrl+0\n" +
+            "Pantalla completa: F11\n" +
+            "Fijar vista: Ctrl+F  ·  Información: Ctrl+I  ·  Editor: Ctrl+E",
+            "Atajos de teclado · Vistia", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    // --- Ver / Tema ---
     private void Tema_Click(object sender, RoutedEventArgs e) => _controlador.AlternarTema();
+
+    private void TemaAuto_Click(object sender, RoutedEventArgs e) => _controlador.EstablecerTema("auto");
+
+    private void TemaClaro_Click(object sender, RoutedEventArgs e) => _controlador.EstablecerTema("claro");
+
+    private void TemaOscuro_Click(object sender, RoutedEventArgs e) => _controlador.EstablecerTema("oscuro");
+
+    private void ZoomMas_Click(object sender, RoutedEventArgs e)
+    {
+        if (Web.Visibility == Visibility.Visible && Web.CoreWebView2 != null)
+        {
+            try { Web.ZoomFactor = Math.Clamp(Web.ZoomFactor * 1.15, 0.25, 5); } catch { }
+        }
+        else if (_modo == ModoVista.ImagenNativa && Img.Source != null)
+        {
+            _escala = Math.Clamp(_escala * 1.15, 0.2, 8);
+            AplicarTransformacionImagen();
+        }
+    }
+
+    private void ZoomMenos_Click(object sender, RoutedEventArgs e)
+    {
+        if (Web.Visibility == Visibility.Visible && Web.CoreWebView2 != null)
+        {
+            try { Web.ZoomFactor = Math.Clamp(Web.ZoomFactor / 1.15, 0.25, 5); } catch { }
+        }
+        else if (_modo == ModoVista.ImagenNativa && Img.Source != null)
+        {
+            _escala = Math.Clamp(_escala / 1.15, 0.2, 8);
+            AplicarTransformacionImagen();
+        }
+    }
+
+    private void ZoomReset_Click(object sender, RoutedEventArgs e)
+    {
+        if (Web.Visibility == Visibility.Visible && Web.CoreWebView2 != null)
+        {
+            try { Web.ZoomFactor = 1.0; } catch { }
+        }
+        else if (_modo == ModoVista.ImagenNativa && Img.Source != null)
+        {
+            _escala = 1.0;
+            AplicarTransformacionImagen();
+        }
+    }
+
+    // --- Ayuda ---
+    private void AcercaDe_Click(object sender, RoutedEventArgs e)
+    {
+        var v = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
+        string ver = v == null ? "1.3.0" : $"{v.Major}.{v.Minor}.{v.Build}";
+        System.Windows.MessageBox.Show($"Vistia {ver}\nVista previa universal local\nPowered by Cami-OS · @cami4844", "Acerca de Vistia", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    private void VerRegistro_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            string ruta = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Vistia", "registro.log");
+            if (File.Exists(ruta)) Process.Start(new ProcessStartInfo(ruta) { UseShellExecute = true });
+            else System.Windows.MessageBox.Show("El registro todavía no tiene entradas", "Vistia", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch { }
+    }
+
+    private void AbrirCarpetaConfig_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            string carpeta = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Vistia");
+            if (Directory.Exists(carpeta)) Process.Start(new ProcessStartInfo(carpeta) { UseShellExecute = true });
+        }
+        catch { }
+    }
     private void PantallaCompleta_Click(object sender, RoutedEventArgs e) => AlternarPantallaCompleta();
     private void RotarIzquierda_Click(object sender, RoutedEventArgs e) => RotarImagen(-90);
     private void RotarDerecha_Click(object sender, RoutedEventArgs e) => RotarImagen(90);
@@ -850,31 +1402,35 @@ public partial class PreviewWindow : Window
     {
         MIReflejoH.IsChecked = _reflejoHorizontal;
         MIReflejoV.IsChecked = _reflejoVertical;
-        MIRestablecer.IsEnabled = _giroImagen != 0 || _reflejoHorizontal || _reflejoVertical || Math.Abs(_escala - 1) > 0.001;
+        MReflejoH.IsChecked = _reflejoHorizontal;
+        MReflejoV.IsChecked = _reflejoVertical;
+        bool hayCambios = _giroImagen != 0 || _reflejoHorizontal || _reflejoVertical || Math.Abs(_escala - 1) > 0.001;
+        MIRestablecer.IsEnabled = hayCambios;
+        MRestablecerImagen.IsEnabled = hayCambios;
     }
 
     private void Codigo_Click(object sender, RoutedEventArgs e)
     {
+        if (_enSkinMinecraft || _modo is not (ModoVista.Html or ModoVista.Markdown)) return;
         _vistaAlterna = !_vistaAlterna;
         _dividiendo = false;
-        BDividir.Header = "Dividir";
+        ActualizarControlesVista();
         EnviarVisor(_vistaAlterna ? "codigo" : "pagina");
-        BCodigo.Header = _vistaAlterna ? (_modo == ModoVista.Html ? "Página" : "Markdown") : "Código";
     }
 
     private void Dividir_Click(object sender, RoutedEventArgs e)
     {
+        if (_enSkinMinecraft || _modo != ModoVista.Html) return;
         _dividiendo = !_dividiendo;
         _vistaAlterna = false;
-        BCodigo.Header = "Código";
-        BDividir.Header = _dividiendo ? "Unir" : "Dividir";
+        ActualizarControlesVista();
         EnviarVisor(_dividiendo ? "dividir" : "pagina");
     }
 
     private void ActualizarMeta()
     {
         TMeta.Text = (_fijado ? "FIJADA · Desfija para cerrar  |  " : "") + _metaBase +
-            (_fijado ? "" : "  |  Espacio/Esc cierra · ←/→ navega");
+            (_fijado ? "" : "  |  Espacio/Esc cierra · ←/→ archivo · Alt+←/→ historial");
     }
 
     public void AvisarQueEstaFijada()
@@ -899,6 +1455,17 @@ public partial class PreviewWindow : Window
         if (b < 1024 * 1024) return $"{b / 1024.0:0.#} KB";
         if (b < 1024L * 1024 * 1024) return $"{b / 1048576.0:0.#} MB";
         return $"{b / 1073741824.0:0.##} GB";
+    }
+
+    private static string NombreVisible(string ruta)
+    {
+        try
+        {
+            string limpia = ruta.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            string nombre = Path.GetFileName(limpia);
+            return string.IsNullOrEmpty(nombre) ? ruta : nombre;
+        }
+        catch { return ruta; }
     }
 
     private static string TipoBonito(string ruta, ModoVista modo)

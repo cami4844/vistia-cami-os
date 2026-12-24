@@ -40,6 +40,7 @@ public partial class PreviewWindow
 
     private void PresentarAlFrente()
     {
+        if (_cerrando || _cerrada) return;
         ShowActivated = true;
         bool temporal = !_fijado;
         Topmost = true; // también la no fijada, solo durante la presentación
@@ -61,10 +62,14 @@ public partial class PreviewWindow
         {
             Dispatcher.BeginInvoke(() =>
             {
-                if (_fijado) return;
-                Topmost = false;
-                SetWindowPos(hwnd, HwndNoTopmost, 0, 0, 0, 0,
-                    SwpNoMove | SwpNoSize | SwpNoActivate);
+                if (_fijado || _cerrando || _cerrada) return;
+                try
+                {
+                    Topmost = false;
+                    SetWindowPos(hwnd, HwndNoTopmost, 0, 0, 0, 0,
+                        SwpNoMove | SwpNoSize | SwpNoActivate);
+                }
+                catch (InvalidOperationException) { /* la ventana ya se cerró */ }
             }, DispatcherPriority.Background);
         }
     }

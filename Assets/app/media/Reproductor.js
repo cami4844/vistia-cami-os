@@ -18,7 +18,7 @@ export class Reproductor {
         this.raiz.setAttribute('aria-label', 'Reproductor de ' + (estado.nombre || 'archivo'));
         this.raiz.innerHTML = `
             <div class="escenario">
-                <div class="audio-portada" ${this.esAudio ? '' : 'hidden'}><span>AUDIO</span><div class="audio-onda"><i></i><i></i><i></i><i></i><i></i></div></div>
+                <div class="audio-portada" ${this.esAudio ? '' : 'hidden'}><div class="audio-onda" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div><span>Audio</span></div>
                 <div class="media-cargando">Cargando…</div>
                 <button type="button" class="play-grande" aria-label="Reproducir">Reproducir</button>
                 <div class="media-preparacion" hidden><strong>Preparando una copia compatible</strong><span class="preparacion-texto"></span><progress max="1" value="0"></progress><small>El original no se modifica.</small></div>
@@ -42,6 +42,9 @@ export class Reproductor {
                 </div>
             </div>`;
         pantalla.replaceChildren(this.raiz);
+        // El reproductor toma el foco del documento para que ←/→ y espacio funcionen
+        // sin tener que hacer clic dentro; los controles conservan su propio teclado.
+        try { this.raiz.focus({ preventScroll: true }); } catch { }
         this.escenario = this.raiz.querySelector('.escenario');
         this.cargando = this.raiz.querySelector('.media-cargando');
         this.playGrande = this.raiz.querySelector('.play-grande');
@@ -85,8 +88,14 @@ export class Reproductor {
         if (!this.esAudio && !(document.pictureInPictureEnabled && this.el.requestPictureInPicture)) this.pip.hidden = true;
         if (estado.preparar) this.iniciarPreparacion();
         else { this.el.src = origen; this.el.load(); }
-        window.__alternarMedia = () => this.alternar();
-        window.__pararMedia = () => this.dispose();
+        this._alternar = () => this.alternar();
+        this._parar = () => this.dispose();
+        window.__alternarMedia = this._alternar;
+        window.__pararMedia = this._parar;
+        this._tecla = (key) => {
+            if (!this.disposed) this.teclado({ key, target: this.raiz, repeat: false, preventDefault() { } });
+        };
+        window.__mediaTecla = this._tecla;
     }
 
     leerPrefs() {
@@ -375,6 +384,9 @@ export class Reproductor {
             if (document.pictureInPictureElement === this.el) document.exitPictureInPicture();
         } catch { }
         try { this.el.pause(); this.el.removeAttribute('src'); this.el.load(); } catch { }
+        if (window.__alternarMedia === this._alternar) window.__alternarMedia = null;
+        if (window.__pararMedia === this._parar) window.__pararMedia = null;
+        if (this._tecla && window.__mediaTecla === this._tecla) window.__mediaTecla = null;
         this.raiz.remove();
     }
 }

@@ -43,15 +43,35 @@ public partial class VentanaInfo : Window
 
     private void AplicarTema()
     {
-        var papel = new SolidColorBrush(_oscuro ? Color.FromRgb(0x1F, 0x1A, 0x16) : Color.FromRgb(0xF7, 0xF1, 0xE7));
-        var banda = new SolidColorBrush(_oscuro ? Color.FromRgb(0x2A, 0x24, 0x20) : Color.FromRgb(0xED, 0xE3, 0xD5));
-        var tinta = new SolidColorBrush(_oscuro ? Color.FromRgb(0xE8, 0xDF, 0xD4) : Color.FromRgb(0x2E, 0x26, 0x20));
-        Background = papel;
-        Marco.Background = papel;
-        Cabecera.Background = banda;
-        Pie.Background = banda;
+        var fondo = new SolidColorBrush(_oscuro ? Color.FromRgb(0x0D, 0x0E, 0x0F) : Color.FromRgb(0xF3, 0xF4, 0xF1));
+        var panel = new SolidColorBrush(_oscuro ? Color.FromRgb(0x15, 0x17, 0x1A) : Color.FromRgb(0xFC, 0xFC, 0xFA));
+        var campo = new SolidColorBrush(_oscuro ? Color.FromRgb(0x1C, 0x1F, 0x23) : Color.FromRgb(0xE9, 0xEB, 0xE6));
+        var linea = new SolidColorBrush(_oscuro ? Color.FromRgb(0x2B, 0x30, 0x36) : Color.FromRgb(0xD2, 0xD6, 0xCD));
+        var lineaFuerte = new SolidColorBrush(_oscuro ? Color.FromRgb(0x3D, 0x45, 0x4E) : Color.FromRgb(0xB1, 0xB8, 0xAC));
+        var tinta = new SolidColorBrush(_oscuro ? Color.FromRgb(0xF2, 0xF0, 0xEA) : Color.FromRgb(0x2B, 0x24, 0x1C));
+        var suave = new SolidColorBrush(_oscuro ? Color.FromRgb(0x9A, 0xA1, 0xAA) : Color.FromRgb(0x5F, 0x65, 0x5C));
+        var acento = new SolidColorBrush(Color.FromRgb(0xFF, 0xC9, 0x3C));
+        var acentoTexto = new SolidColorBrush(_oscuro ? Color.FromRgb(0xFF, 0xC9, 0x3C) : Color.FromRgb(0x7A, 0x56, 0x00));
+
+        Background = fondo;
+        Marco.Background = fondo;
+        Marco.BorderBrush = lineaFuerte;
+        Cabecera.Background = panel;
+        Cabecera.BorderBrush = linea;
+        Pie.Background = panel;
+        Pie.BorderBrush = linea;
         Titulo.Foreground = tinta;
-        BCerrarInfo.Foreground = tinta;
+        AcentoInfo.Background = acento;
+        TPieMarca.Foreground = suave;
+        Resources["InfoFondo"] = panel;
+        Resources["InfoCampo"] = campo;
+        Resources["InfoTexto"] = tinta;
+        Resources["InfoSuave"] = suave;
+        Resources["InfoLinea"] = linea;
+        Resources["InfoLineaFuerte"] = lineaFuerte;
+        Resources["InfoAcento"] = acento;
+        Resources["InfoAcentoTexto"] = acentoTexto;
+        ScrollInfo.Background = fondo;
     }
 
     protected override void OnPreviewKeyDown(KeyEventArgs e)

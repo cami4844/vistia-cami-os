@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self'; worker-src 'self' blob:; object-src 'none'; form-action 'none'; base-uri 'self'; frame-ancestors 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-w+bhftuuhiDb8E7ZfUprmWvm9/R/uD2npGzBh+r0PsM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self'; worker-src 'self' blob:; object-src 'none'; form-action 'none'; base-uri 'self'; frame-ancestors 'none'">
 <title>Vistia</title>
-<link rel="stylesheet" href="/css/tintero.css?v=108">
-<link rel="stylesheet" href="/css/media.css?v=108">
-<link rel="stylesheet" href="/css/minecraft.css?v=108">
+<link rel="stylesheet" href="/css/tintero.css?v=131">
+<link rel="stylesheet" href="/css/media.css?v=131">
+<link rel="stylesheet" href="/css/minecraft.css?v=131">
 <script src="/js/jszip.min.js"></script>
 <script src="/js/lodash.min.js"></script>
 <script src="/js/highlight.min.js"></script>
@@ -15,6 +15,7 @@
 <script src="/js/docx-preview.min.js"></script>
 <script src="/js/xlsx.full.min.js"></script>
 <script src="/js/ag-psd.min.js"></script>
+<script src="/js/purify.min.js"></script>
 <script type="importmap">
 {
   "imports": {
@@ -30,51 +31,24 @@
 }
 </script>
 </head>
-<body>
-<div id="volver" style="display:none"></div>
-<div id="compatibilidad" role="status" hidden></div>
-<div id="pantalla"></div>
-<script>
-window.addEventListener('error', function (e) {
-    try { window.chrome && window.chrome.webview && window.chrome.webview.postMessage({ cmd: 'jserror', msg: String((e && e.message) || e) }); } catch (err) { }
-});
-window.addEventListener('unhandledrejection', function (e) {
-    try { window.chrome && window.chrome.webview && window.chrome.webview.postMessage({ cmd: 'jserror', msg: String((e && e.reason) || e) }); } catch (err) { }
-});
-document.getElementById('volver').onclick = function () {
-    const cmd = this.dataset.cmd || 'zip-volver';
-    try { window.chrome && window.chrome.webview && window.chrome.webview.postMessage({ cmd }); } catch (err) { }
-};
-document.addEventListener('click', function (ev) {
-    const enlace = ev.target && ev.target.closest ? ev.target.closest('a[href]') : null;
-    if (!enlace) return;
-    ev.preventDefault();
-    let destino;
-    try { destino = new URL(enlace.getAttribute('href'), location.href); } catch (e) { return; }
-    if (destino.protocol !== 'http:' && destino.protocol !== 'https:') return;
-    if (destino.origin === location.origin || destino.hostname === 'vistia.local') return;
-    try { window.chrome?.webview?.postMessage({ cmd: 'abrir-enlace', url: destino.href }); } catch (e) { }
-});
-function informarFocoInteractivo() {
-    const a = document.activeElement;
-    let interactivo = false;
-    let texto = false;
-    if (a) {
-        const tag = a.tagName.toLowerCase();
-        const rol = (a.getAttribute('role') || '').toLowerCase();
-        interactivo = ['input', 'textarea', 'select', 'button', 'a', 'iframe'].includes(tag) ||
-            a.isContentEditable || ['textbox', 'searchbox', 'combobox', 'button', 'link', 'slider'].includes(rol);
-        texto = ['input', 'textarea', 'select', 'iframe'].includes(tag) || a.isContentEditable ||
-            ['textbox', 'searchbox', 'combobox'].includes(rol);
-    }
-    try { window.chrome?.webview?.postMessage({ cmd: 'foco-interactivo', valor: interactivo, texto }); } catch (e) { }
-}
-document.addEventListener('focusin', informarFocoInteractivo);
-document.addEventListener('focusout', () => setTimeout(informarFocoInteractivo, 0));
-document.addEventListener('pointerdown', informarFocoInteractivo);
-document.addEventListener('keydown', informarFocoInteractivo);
-informarFocoInteractivo();
-</script>
+<body class="tema-claro">
+<header id="barra-vistia" class="barra-vistia">
+    <div class="barra-izq">
+        <span class="marca-vistia" aria-hidden="true">V</span>
+        <div class="barra-nav" role="group" aria-label="Historial de navegación">
+            <button id="nav-atras" type="button" class="nav-btn" aria-label="Atrás" title="Atrás (Alt+← · botón lateral del ratón)" disabled><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14.5 6.5L9 12l5.5 5.5"/></svg></button>
+            <button id="nav-adelante" type="button" class="nav-btn" aria-label="Adelante" title="Adelante (Alt+→ · botón lateral del ratón)" disabled><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9.5 6.5L15 12l-5.5 5.5"/></svg></button>
+            <button id="nav-subir" type="button" class="nav-btn" aria-label="Subir de carpeta" title="Subir a la carpeta superior" disabled><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 19V5.5M6.5 11L12 5.5 17.5 11"/></svg></button>
+        </div>
+    </div>
+    <nav id="migas" class="migas" aria-label="Ubicación del archivo"></nav>
+    <div class="barra-der">
+        <span id="compatibilidad" role="status" hidden></span>
+        <button id="volver" type="button" hidden></button>
+    </div>
+</header>
+<main id="pantalla"></main>
+<script src="/app/arranque.js"></script>
 <script type="module" src="/app/vista.js"></script>
 </body>
 </html>

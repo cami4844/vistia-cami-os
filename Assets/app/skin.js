@@ -43,7 +43,7 @@ export async function initSkin(estado, pantalla, esActual = () => true) {
         canvas,
         width: Math.max(320, lienzo.clientWidth || 640),
         height: Math.max(260, lienzo.clientHeight || 480),
-        background: estado.tema === 'oscuro' ? 0x1f1a16 : 0xf7f1e7,
+        background: estado.tema === 'oscuro' ? 0x0D0E0F : 0xF3F4F1,
         enableControls: true,
         fov: 45,
         zoom: 0.82
@@ -51,7 +51,8 @@ export async function initSkin(estado, pantalla, esActual = () => true) {
     try {
         await visor.loadSkin(url, { model: 'auto-detect' });
     } catch (error) {
-        visor.dispose();
+        try { visor.dispose(); } catch { }
+        raiz.remove();
         throw new Error('No se pudo leer la skin como textura Minecraft: ' + (error?.message || error));
     }
     if (!esActual()) {
@@ -150,7 +151,7 @@ export async function initSkin(estado, pantalla, esActual = () => true) {
         entorno.abortos.abort();
         observador.disconnect();
         visor.renderPaused = true;
-        visor.dispose();
+        try { visor.dispose(); } catch { }
         canvas.remove();
         raiz.remove();
     };
@@ -163,6 +164,7 @@ function origenArchivo(estado) {
     const id = estado.archivoId || '';
     if (id && !base.includes('?')) base += '?id=' + encodeURIComponent(id);
     const url = new URL(base, window.location.origin);
-    if (url.origin !== window.location.origin) throw new Error('Solo se permiten skins locales de Vistia');
+    const local = url.origin === window.location.origin || url.hostname === 'vistia.local';
+    if (!local || (url.protocol !== 'https:' && url.protocol !== 'http:')) throw new Error('Solo se permiten skins locales de Vistia');
     return url.href;
 }

@@ -158,7 +158,7 @@ Estado: **en revisión**. No se marca como probado por el agente: Cami hace la p
 | F14 | Bandeja en segundo plano | Espacio sigue funcionando al prender Windows |
 | F15 | Segunda ejecución | Despierta la instancia existente sin duplicados |
 | F16 | Cambiar tema | No reinicia archivo ni audio |
-| F17 | Versión | Muestra Vistia 1.2.7 correctamente |
+| F17 | Versión | Muestra Vistia 1.3.0 correctamente |
 | F18 | Reiniciar desde bandeja/Inicio | Espera al proceso anterior, conserva configuración y no duplica instancias |
 | F19 | Salir | Libera gancho por `user32.PostThreadMessage`, mutex e icono sin excepción |
 | F20 | Pausar desde Inicio y abrir bandeja | Ambos muestran el mismo estado y Reanudar funciona a la primera |
@@ -184,7 +184,7 @@ Estado: **en revisión**. No se marca como probado por el agente: Cami hace la p
 
 | ID | Caso | Resultado esperado |
 |---|---|---|
-| G01 | Ejecutable y metadatos | `Vistia.exe`, Producto Vistia, Empresa Cami-OS, versión 1.2.7.0 |
+| G01 | Ejecutable y metadatos | `Vistia.exe`, Producto Vistia, Empresa Cami-OS, versión 1.3.0.0 |
 | G02 | Icono en ventanas/bandeja | V terracota legible, sin icono anterior |
 | G03 | Icono en barra de tareas/Administrador | Usa el ICO embebido del EXE |
 | G04 | Acceso de inicio | `Vistia.lnk` apunta al nuevo EXE y muestra su icono |

@@ -211,15 +211,29 @@ public sealed class KeyboardHook : IDisposable
         {
             if (_vComboConsumida || _comboEspacioV) return (IntPtr)1;
             IntPtr fgV = GetForegroundWindow();
-            if (_espacioFisicoPresionado && _espacioCombinable && !EntradaTeclado.HayModificadores() &&
-                !EntradaTeclado.EstaComponiendoIme(fgV) && !EntradaTeclado.EsControlEditableNativo(fgV) &&
-                !EntradaTeclado.TextoEnVisor)
+            bool enVistaV = EntradaTeclado.EsVistaPropia(fgV);
+            bool enArchivosV = !enVistaV && EntradaTeclado.EsAperturaArchivosValida(fgV);
+            bool comboValido = _espacioFisicoPresionado && _espacioCombinable &&
+                               !EntradaTeclado.HayModificadores() &&
+                               !EntradaTeclado.EstaComponiendoIme(fgV) &&
+                               !EntradaTeclado.EsControlEditableNativo(fgV) &&
+                               !EntradaTeclado.TextoEnVisor;
+            if (comboValido && enArchivosV)
             {
                 _comboEspacioV = true;
                 _vComboConsumida = true;
                 _espacioPendiente = false;
                 string claseV = ClaseDe(fgV);
                 try { _ui.Post(_ => SpaceVPressed?.Invoke(fgV, claseV), null); } catch { }
+                return (IntPtr)1;
+            }
+            if (comboValido && enVistaV)
+            {
+                // Dentro de la vista propia, Espacio+V es inerte: ni cierra,
+                // ni alterna, ni escribe una V en el contenido.
+                _comboEspacioV = true;
+                _vComboConsumida = true;
+                _espacioPendiente = false;
                 return (IntPtr)1;
             }
             return CallNextHookEx(_hook, nCode, wParam, lParam);
@@ -232,7 +246,11 @@ public sealed class KeyboardHook : IDisposable
         if (EntradaTeclado.EstaComponiendoIme(fg)) return CallNextHookEx(_hook, nCode, wParam, lParam);
         bool soloCtrl = info.vkCode == VK_SPACE && EntradaTeclado.SoloControl();
         if (EntradaTeclado.HayModificadores() && !soloCtrl) return CallNextHookEx(_hook, nCode, wParam, lParam);
-        if (info.vkCode == VK_SPACE) _espacioFisicoPresionado = true;
+        if (info.vkCode == VK_SPACE)
+        {
+            _espacioFisicoPresionado = true;
+            _espacioCombinable = false;
+        }
         if (info.vkCode == VK_ESCAPE && _ultimoAceptadoVk == info.vkCode) return (IntPtr)1;
 
         bool dobleEspacio = info.vkCode == VK_SPACE && _ultimaEspacioTicks != 0 &&

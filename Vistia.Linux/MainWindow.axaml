@@ -5,77 +5,277 @@
         Title="Vistia · Powered by Cami-OS"
         Width="1100" Height="720" MinWidth="720" MinHeight="480"
         WindowStartupLocation="CenterScreen"
-        Background="{DynamicResource PapelVentana}">
+        Background="{DynamicResource AsfaltoBase}">
+
   <Window.Resources>
-    <SolidColorBrush x:Key="PapelVentana" Color="#F7F1E7"/>
-    <SolidColorBrush x:Key="PapelBarra" Color="#EFE6D8"/>
-    <SolidColorBrush x:Key="TintaPrincipal" Color="#2B241C"/>
-    <SolidColorBrush x:Key="TintaSuave" Color="#746252"/>
-    <SolidColorBrush x:Key="LineaVistia" Color="#D9CCBB"/>
+    <SolidColorBrush x:Key="AsfaltoBase" Color="#0D0E0F"/>
+    <SolidColorBrush x:Key="GrafitoSuperficie" Color="#15171A"/>
+    <SolidColorBrush x:Key="GrafitoElevado" Color="#1C1F23"/>
+    <SolidColorBrush x:Key="TintaPrincipal" Color="#F3F4F1"/>
+    <SolidColorBrush x:Key="TintaSuave" Color="#A8ACB3"/>
+    <SolidColorBrush x:Key="TintaApagada" Color="#6B7078"/>
+    <SolidColorBrush x:Key="OroAccion" Color="#FFC93C"/>
+    <SolidColorBrush x:Key="OroHover" Color="#FFD65A"/>
+    <SolidColorBrush x:Key="OroPress" Color="#E8B435"/>
+    <SolidColorBrush x:Key="VerdeFavorito" Color="#76F75E"/>
+    <SolidColorBrush x:Key="CianInfo" Color="#94F0F6"/>
+    <SolidColorBrush x:Key="NaranjaAlerta" Color="#FF762B"/>
+    <SolidColorBrush x:Key="BordeSutil" Color="#2A2E33"/>
+    <SolidColorBrush x:Key="BordeFuerte" Color="#3A3F47"/>
+    <SolidColorBrush x:Key="SombraDura" Color="#000000"/>
+    <SolidColorBrush x:Key="CintaAmarilla" Color="#FFC93C"/>
+
+    <SolidColorBrush x:Key="LienzoBase" Color="#F3F4F1"/>
+    <SolidColorBrush x:Key="LienzoSuperficie" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="LienzoElevado" Color="#FAFAFA"/>
+    <SolidColorBrush x:Key="LienzoTinta" Color="#2B241C"/>
+    <SolidColorBrush x:Key="LienzoTintaSuave" Color="#6B5E4E"/>
+    <SolidColorBrush x:Key="LienzoTintaApagada" Color="#9B8F7E"/>
+    <SolidColorBrush x:Key="LienzoBorde" Color="#D9CCBB"/>
+    <SolidColorBrush x:Key="LienzoBordeFuerte" Color="#C8B8A3"/>
+    <SolidColorBrush x:Key="LienzoSombra" Color="#1A1A1A"/>
   </Window.Resources>
+
   <Window.Styles>
     <Style Selector="Button.boton">
-      <Setter Property="Background" Value="{DynamicResource PapelBarra}"/>
+      <Setter Property="Background" Value="{DynamicResource GrafitoSuperficie}"/>
       <Setter Property="Foreground" Value="{DynamicResource TintaPrincipal}"/>
-      <Setter Property="BorderBrush" Value="{DynamicResource LineaVistia}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource BordeSutil}"/>
       <Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="CornerRadius" Value="7"/>
-      <Setter Property="Padding" Value="13,7"/>
+      <Setter Property="CornerRadius" Value="2"/>
+      <Setter Property="Padding" Value="12,6"/>
+      <Setter Property="FontFamily" Value="Segoe UI Variable, Bahnschrift, Segoe UI"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="FontWeight" Value="500"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Transitions">
         <Transitions>
-          <BrushTransition Property="Background" Duration="0:0:0.14"/>
-          <BrushTransition Property="BorderBrush" Duration="0:0:0.14"/>
+          <BrushTransition Property="Background" Duration="0:0:0.1"/>
+          <BrushTransition Property="BorderBrush" Duration="0:0:0.1"/>
+          <BrushTransition Property="Foreground" Duration="0:0:0.1"/>
         </Transitions>
       </Setter>
     </Style>
     <Style Selector="Button.boton:pointerover">
-      <Setter Property="Background" Value="#FFF0B3"/>
-      <Setter Property="BorderBrush" Value="#FFC93C"/>
-      <Setter Property="Foreground" Value="#2B241C"/>
+      <Setter Property="Background" Value="{DynamicResource GrafitoElevado}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource OroAccion}"/>
+      <Setter Property="Foreground" Value="{DynamicResource OroAccion}"/>
     </Style>
     <Style Selector="Button.boton:pressed">
-      <Setter Property="Background" Value="#FFC93C"/>
+      <Setter Property="Background" Value="{DynamicResource OroAccion}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource OroAccion}"/>
       <Setter Property="Foreground" Value="#2B241C"/>
     </Style>
     <Style Selector="Button.boton:disabled">
-      <Setter Property="Opacity" Value="0.45"/>
+      <Setter Property="Opacity" Value="0.35"/>
       <Setter Property="Cursor" Value="Arrow"/>
     </Style>
-    <Style Selector="Button.primario">
-      <Setter Property="Background" Value="#2B241C"/>
-      <Setter Property="Foreground" Value="#F7F1E7"/>
-      <Setter Property="BorderBrush" Value="#2B241C"/>
-      <Setter Property="FontWeight" Value="SemiBold"/>
+
+    <Style Selector="Button.botonPrimario">
+      <Setter Property="Background" Value="{DynamicResource OroAccion}"/>
+      <Setter Property="Foreground" Value="#2B241C"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource OroAccion}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="2"/>
+      <Setter Property="Padding" Value="14,7"/>
+      <Setter Property="FontFamily" Value="Segoe UI Variable, Bahnschrift, Segoe UI"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="FontWeight" Value="600"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.1"/>
+          <BrushTransition Property="BorderBrush" Duration="0:0:0.1"/>
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="Button.botonPrimario:pointerover">
+      <Setter Property="Background" Value="{DynamicResource OroHover}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource OroHover}"/>
+    </Style>
+    <Style Selector="Button.botonPrimario:pressed">
+      <Setter Property="Background" Value="{DynamicResource OroPress}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource OroPress}"/>
+    </Style>
+    <Style Selector="Button.botonPrimario:disabled">
+      <Setter Property="Opacity" Value="0.35"/>
+      <Setter Property="Cursor" Value="Arrow"/>
+    </Style>
+
+    <Style Selector="Button.botonIcono">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="{DynamicResource TintaPrincipal}"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="CornerRadius" Value="2"/>
+      <Setter Property="Padding" Value="8,6"/>
+      <Setter Property="FontFamily" Value="Segoe UI Variable, Bahnschrift, Segoe UI"/>
+      <Setter Property="FontSize" Value="14"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.08"/>
+          <BrushTransition Property="Foreground" Duration="0:0:0.08"/>
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="Button.botonIcono:pointerover">
+      <Setter Property="Background" Value="{DynamicResource GrafitoElevado}"/>
+      <Setter Property="Foreground" Value="{DynamicResource OroAccion}"/>
+    </Style>
+    <Style Selector="Button.botonIcono:pressed">
+      <Setter Property="Background" Value="{DynamicResource OroAccion}"/>
+      <Setter Property="Foreground" Value="#2B241C"/>
+    </Style>
+
+    <Style Selector="MenuItem">
+      <Setter Property="Background" Value="{DynamicResource GrafitoSuperficie}"/>
+      <Setter Property="Foreground" Value="{DynamicResource TintaPrincipal}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource BordeSutil}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Padding" Value="8,4"/>
+      <Setter Property="FontFamily" Value="Segoe UI Variable, Bahnschrift, Segoe UI"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="Cursor" Value="Hand"/>
+    </Style>
+    <Style Selector="MenuItem:pointerover">
+      <Setter Property="Background" Value="{DynamicResource OroAccion}"/>
+      <Setter Property="Foreground" Value="#2B241C"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource OroAccion}"/>
+    </Style>
+
+    <Style Selector="Menu">
+      <Setter Property="Background" Value="{DynamicResource GrafitoSuperficie}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource BordeFuerte}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+    </Style>
+
+    <Style Selector="TextBlock.tituloVentana">
+      <Setter Property="FontFamily" Value="Bahnschrift, Segoe UI Variable, Segoe UI"/>
+      <Setter Property="FontWeight" Value="700"/>
+      <Setter Property="FontSize" Value="15"/>
+      <Setter Property="Foreground" Value="{DynamicResource TintaPrincipal}"/>
+    </Style>
+    <Style Selector="TextBlock.subtituloVentana">
+      <Setter Property="FontFamily" Value="Segoe UI Variable, Segoe UI"/>
+      <Setter Property="FontSize" Value="11"/>
+      <Setter Property="Foreground" Value="{DynamicResource TintaSuave}"/>
+    </Style>
+    <Style Selector="TextBlock.miga">
+      <Setter Property="FontFamily" Value="Segoe UI Variable, Segoe UI"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Foreground" Value="{DynamicResource TintaSuave}"/>
+      <Setter Property="Cursor" Value="Hand"/>
+    </Style>
+    <Style Selector="TextBlock.miga:pointerover">
+      <Setter Property="Foreground" Value="{DynamicResource OroAccion}"/>
+    </Style>
+    <Style Selector="TextBlock.migaActiva">
+      <Setter Property="FontFamily" Value="Segoe UI Variable, Segoe UI"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="FontWeight" Value="600"/>
+      <Setter Property="Foreground" Value="{DynamicResource TintaPrincipal}"/>
+    </Style>
+    <Style Selector="TextBlock.separadorMiga">
+      <Setter Property="FontFamily" Value="Segoe UI Variable, Segoe UI"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Foreground" Value="{DynamicResource TintaApagada}"/>
+    </Style>
+
+    <Style Selector="Separator">
+      <Setter Property="Background" Value="{DynamicResource BordeSutil}"/>
+    </Style>
+
+    <Style Selector="ScrollViewer">
+      <Setter Property="Background" Value="Transparent"/>
     </Style>
   </Window.Styles>
-  <Grid RowDefinitions="Auto,*">
-    <Border x:Name="BarraSuperior" Background="{DynamicResource PapelBarra}" BorderBrush="{DynamicResource LineaVistia}" BorderThickness="0,0,0,1" Padding="14,10">
-      <DockPanel VerticalAlignment="Center">
-        <StackPanel Orientation="Horizontal" Spacing="7" DockPanel.Dock="Left">
-          <Button Content="Abrir" Classes="boton primario" Click="AbrirArchivo_Click"/>
-          <Button x:Name="BotonAnterior" Content="Anterior" Classes="boton" Click="Anterior_Click" IsEnabled="False"/>
-          <Button x:Name="BotonSiguiente" Content="Siguiente" Classes="boton" Click="Siguiente_Click" IsEnabled="False"/>
-          <Button x:Name="BotonVolver" Content="Volver" Classes="boton" Click="Volver_Click" IsEnabled="False"/>
-        </StackPanel>
-        <StackPanel Orientation="Horizontal" Spacing="7" DockPanel.Dock="Right">
-          <Button Content="Vista" Classes="boton">
-            <Button.Flyout>
-              <MenuFlyout>
-                <MenuItem x:Name="MenuInformacion" Header="Información del archivo" Click="Informacion_Click" IsEnabled="False"/>
-                <MenuItem x:Name="MenuTema" Header="Tema" Click="Tema_Click"/>
-                <MenuItem Header="Pantalla completa" Click="PantallaCompleta_Click"/>
-              </MenuFlyout>
-            </Button.Flyout>
-          </Button>
-          <Button x:Name="BotonExterno" Content="Abrir externo" Classes="boton" Click="AbrirExterno_Click" IsEnabled="False"/>
-        </StackPanel>
-        <StackPanel VerticalAlignment="Center" Margin="16,0">
-          <TextBlock x:Name="NombreArchivo" Text="Vistia" Foreground="{DynamicResource TintaPrincipal}" FontFamily="Georgia" FontWeight="SemiBold" FontSize="15" TextTrimming="CharacterEllipsis"/>
-          <TextBlock x:Name="DetalleArchivo" Text="Vista previa local · Linux" Foreground="{DynamicResource TintaSuave}" FontSize="11"/>
-        </StackPanel>
-      </DockPanel>
+
+  <Grid RowDefinitions="Auto,Auto,*,Auto">
+    <Border x:Name="BarraMenu" Grid.Row="0" Background="{DynamicResource GrafitoSuperficie}" BorderBrush="{DynamicResource BordeSutil}" BorderThickness="0,0,0,1" Padding="4,0">
+      <Menu x:Name="MenuPrincipal" Background="Transparent" BorderThickness="0" VerticalAlignment="Center">
+        <MenuItem Header="_Archivo">
+          <MenuItem x:Name="MiAbrir" Header="_Abrir…" InputGesture="Ctrl+O" Click="AbrirArchivo_Click"/>
+          <MenuItem x:Name="MiAbrirCarpeta" Header="Abrir _carpeta…" InputGesture="Ctrl+Shift+O" Click="AbrirCarpeta_Click"/>
+          <Separator/>
+          <MenuItem x:Name="MiAbrirEditor" Header="Abrir en _editor" InputGesture="Ctrl+E" Click="AbrirEditor_Click" IsEnabled="False"/>
+          <MenuItem x:Name="MiAbrirExterno" Header="Abrir con _aplicación predeterminada" InputGesture="Ctrl+Shift+E" Click="AbrirExterno_Click" IsEnabled="False"/>
+          <Separator/>
+          <MenuItem x:Name="MiInformacion" Header="_Información del archivo" InputGesture="Ctrl+I" Click="Informacion_Click" IsEnabled="False"/>
+          <Separator/>
+          <MenuItem x:Name="MiCerrar" Header="_Cerrar" InputGesture="Ctrl+W" Click="Cerrar_Click"/>
+          <MenuItem x:Name="MiSalir" Header="_Salir" InputGesture="Alt+F4" Click="Salir_Click"/>
+        </MenuItem>
+
+        <MenuItem Header="_Navegar">
+          <MenuItem x:Name="MiAtras" Header="_Atrás" InputGesture="Alt+Left" Click="Atras_Click" IsEnabled="False"/>
+          <MenuItem x:Name="MiAdelante" Header="A_delante" InputGesture="Alt+Right" Click="Adelante_Click" IsEnabled="False"/>
+          <Separator/>
+          <MenuItem x:Name="MiSubir" Header="_Subir nivel" InputGesture="Alt+Up" Click="Subir_Click" IsEnabled="False"/>
+          <MenuItem x:Name="MiInicio" Header="Ir al _inicio" InputGesture="Home" Click="Inicio_Click" IsEnabled="False"/>
+          <Separator/>
+          <MenuItem x:Name="MiAnteriorArchivo" Header="Archivo _anterior" InputGesture="Ctrl+Left" Click="AnteriorArchivo_Click" IsEnabled="False"/>
+          <MenuItem x:Name="MiSiguienteArchivo" Header="_Siguiente archivo" InputGesture="Ctrl+Right" Click="SiguienteArchivo_Click" IsEnabled="False"/>
+        </MenuItem>
+
+        <MenuItem Header="_Ver">
+          <MenuItem Header="_Tema">
+            <MenuItem x:Name="MiTemaAuto" Header="_Automático" ToggleType="CheckBox" Click="TemaAuto_Click"/>
+            <MenuItem x:Name="MiTemaClaro" Header="_Claro" ToggleType="CheckBox" Click="TemaClaro_Click"/>
+            <MenuItem x:Name="MiTemaOscuro" Header="_Oscuro" ToggleType="CheckBox" Click="TemaOscuro_Click"/>
+          </MenuItem>
+          <Separator/>
+          <MenuItem x:Name="MiZoomMas" Header="Acercar" InputGesture="Ctrl++" Click="ZoomMas_Click"/>
+          <MenuItem x:Name="MiZoomMenos" Header="Alejar" InputGesture="Ctrl+-" Click="ZoomMenos_Click"/>
+          <MenuItem x:Name="MiZoomReset" Header="Restablecer zoom" InputGesture="Ctrl+0" Click="ZoomReset_Click"/>
+          <Separator/>
+          <MenuItem x:Name="MiPantallaCompleta" Header="_Pantalla completa" InputGesture="F11" Click="PantallaCompleta_Click"/>
+          <MenuItem x:Name="MiBarraMenu" Header="Mostrar _barra de menús" ToggleType="CheckBox" IsChecked="True" Click="BarraMenu_Click"/>
+        </MenuItem>
+
+        <MenuItem Header="_Imagen">
+          <MenuItem x:Name="MiRotarIzq" Header="Rotar a la _izquierda" InputGesture="Ctrl+," Click="RotarIzq_Click" IsEnabled="False"/>
+          <MenuItem x:Name="MiRotarDer" Header="Rotar a la _derecha" InputGesture="Ctrl+." Click="RotarDer_Click" IsEnabled="False"/>
+          <Separator/>
+          <MenuItem x:Name="MiVoltearH" Header="Voltear _horizontal" Click="VoltearH_Click" IsEnabled="False"/>
+          <MenuItem x:Name="MiVoltearV" Header="Voltear _vertical" Click="VoltearV_Click" IsEnabled="False"/>
+          <Separator/>
+          <MenuItem x:Name="MiAjustar" Header="_Ajustar a ventana" InputGesture="Ctrl+Shift+F" Click="Ajustar_Click" IsEnabled="False"/>
+          <MenuItem x:Name="MiTamañoReal" Header="Tamaño _real (100%)" InputGesture="Ctrl+1" Click="TamañoReal_Click" IsEnabled="False"/>
+        </MenuItem>
+
+        <MenuItem Header="A_yuda">
+          <MenuItem x:Name="MiAcercaDe" Header="Acerca de _Vistia" Click="AcercaDe_Click"/>
+          <MenuItem x:Name="MiAtajos" Header="_Atajos de teclado" InputGesture="F1" Click="Atajos_Click"/>
+          <MenuItem x:Name="MiRegistro" Header="_Ver registro" Click="VerRegistro_Click"/>
+          <MenuItem x:Name="MiCarpetaConfig" Header="Abrir _carpeta de configuración" Click="CarpetaConfig_Click"/>
+        </MenuItem>
+      </Menu>
     </Border>
-    <web:NativeWebView x:Name="Web" Grid.Row="1" />
+
+    <Border x:Name="BarraNavegacion" Grid.Row="1" Background="{DynamicResource GrafitoSuperficie}" BorderBrush="{DynamicResource BordeSutil}" BorderThickness="0,0,0,1" Padding="10,6" IsVisible="True">
+      <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto,Auto" VerticalAlignment="Center">
+        <TextBlock Text="VISTIA" FontFamily="Bahnschrift, Segoe UI Variable" FontWeight="700" FontSize="13" Foreground="{DynamicResource OroAccion}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+        <Button x:Name="BtnAtras" Content="←" Classes="botonIcono" ToolTip.Tip="Atrás (Alt+←)" Click="Atras_Click" IsEnabled="False"/>
+        <Button x:Name="BtnAdelante" Content="→" Classes="botonIcono" ToolTip.Tip="Adelante (Alt+→)" Click="Adelante_Click" IsEnabled="False"/>
+        <Button x:Name="BtnSubir" Content="↑" Classes="botonIcono" ToolTip.Tip="Subir nivel (Alt+↑)" Click="Subir_Click" IsEnabled="False"/>
+        <StackPanel x:Name="PanelMigas" Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center" Spacing="4" Margin="8,0"/>
+        <Button x:Name="BtnInicio" Grid.Column="5" Content="⌂" Classes="botonIcono" ToolTip.Tip="Inicio (Home)" Click="Inicio_Click" IsEnabled="False"/>
+        <Button x:Name="BtnAnteriorArchivo" Grid.Column="6" Content="◀" Classes="botonIcono" ToolTip.Tip="Archivo anterior (Ctrl+←)" Click="AnteriorArchivo_Click" IsEnabled="False"/>
+        <Button x:Name="BtnSiguienteArchivo" Grid.Column="7" Content="▶" Classes="botonIcono" ToolTip.Tip="Siguiente archivo (Ctrl+→)" Click="SiguienteArchivo_Click" IsEnabled="False"/>
+      </Grid>
+    </Border>
+
+    <web:NativeWebView x:Name="Web" Grid.Row="2" />
+
+    <Border x:Name="BarraEstado" Grid.Row="3" Height="28" Background="{DynamicResource GrafitoSuperficie}" BorderBrush="{DynamicResource BordeSutil}" BorderThickness="0,1,0,0" Padding="10,0">
+      <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
+        <StackPanel x:Name="PanelEstadoIzq" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center"/>
+        <StackPanel x:Name="PanelEstadoDer" Grid.Column="2" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+          <Button x:Name="BtnVolver" Content="Volver" Classes="boton" Click="Volver_Click" IsEnabled="False" Padding="10,4" FontSize="12"/>
+          <Button x:Name="BtnAbrirExternoEstado" Content="Abrir externo" Classes="boton" Click="AbrirExterno_Click" IsEnabled="False" Padding="10,4" FontSize="12"/>
+        </StackPanel>
+      </Grid>
+    </Border>
   </Grid>
 </Window>

@@ -85,7 +85,7 @@ def main() -> int:
         shutil.copy2(proyecto / "INFORME_LINUX.md", root / "usr/share/doc/vistia-cami-os/LEEME.md")
         shutil.copy2(proyecto / "DEPENDENCIAS_Y_LICENCIAS.md", root / "usr/share/doc/vistia-cami-os/DEPENDENCIAS.md")
         (root / "usr/share/doc/vistia-cami-os/copyright").write_text(
-            "Vistia 1.2.7 · Powered by Cami-OS\n"
+            "Vistia 1.3.0 · Powered by Cami-OS\n"
             "Las licencias y avisos de terceros se detallan en DEPENDENCIAS.md.\n",
             encoding="utf-8",
         )

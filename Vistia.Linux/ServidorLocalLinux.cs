@@ -14,14 +14,21 @@ internal sealed class ServidorLocalLinux : IDisposable
     private readonly MediaMiniaturas _miniaturas = new();
     private readonly GeneradorEstado _generador;
     private readonly Config _config;
-    private readonly Stack<string> _historial = new();
     private readonly object _candado = new();
     private string _archivoActual = "";
     private ModoVista _modoActual = ModoVista.Tarjeta;
     private string _jsonActual = "{}";
     private bool _listo;
     private bool _dentroZip;
+    private int _zipIndice;
+    private string _zipExt = "";
+    private string _zipNombre = "";
+    private readonly List<EntradaNav> _atras = new();
+    private readonly List<EntradaNav> _adelante = new();
+    private bool _historialValido;
     private int _version;
+
+    private sealed record EntradaNav(string Ruta, bool EsZip, int ZipIndice, string ZipExt, string ZipNombre);
 
     public ServidorLocalLinux(string raizAssets)
     {
@@ -37,7 +44,25 @@ internal sealed class ServidorLocalLinux : IDisposable
     public string Tema => _config.TemaEfectivo;
     public string PreferenciaTema => _config.tema;
     public bool EnZipInterno => _dentroZip;
-    public bool PuedeVolver => _historial.Count > 0 || _dentroZip;
+    public bool PuedeAtras => _atras.Count > 0;
+    public bool PuedeAdelante => _adelante.Count > 0;
+    public bool PuedeSubir
+    {
+        get
+        {
+            string actual = _archivoActual;
+            if (string.IsNullOrEmpty(actual)) return false;
+            try
+            {
+                string recorte = actual.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                string? padre = Directory.Exists(actual) ? Path.GetDirectoryName(recorte) : Path.GetDirectoryName(actual);
+                return !string.IsNullOrEmpty(padre) && Directory.Exists(padre) && !string.Equals(padre, recorte, StringComparison.OrdinalIgnoreCase);
+            }
+            catch { return false; }
+        }
+    }
+    public bool PuedeVolver => PuedeAtras;
+    public string NavJson => ConstruirNavJson();
 
     public void Iniciar()
     {
@@ -78,11 +103,18 @@ internal sealed class ServidorLocalLinux : IDisposable
 
     public void EstablecerArchivo(string ruta, bool conservarHistorial = false)
     {
-        if (!conservarHistorial) { _historial.Clear(); _dentroZip = false; }
+        if (!conservarHistorial)
+        {
+            _atras.Clear();
+            _adelante.Clear();
+            _historialValido = false;
+            _dentroZip = false;
+        }
         var (modo, _) = PreviewRouter.Clasificar(ruta);
         if (modo == ModoVista.ImagenNativa) modo = ModoVista.ImagenWeb;
         if (modo == ModoVista.ImagenWeb && Path.GetExtension(ruta).Equals(".avif", StringComparison.OrdinalIgnoreCase)) modo = ModoVista.ImagenExtendida;
         int version;
+        string nav;
         lock (_candado)
         {
             _archivoActual = ruta;
@@ -90,6 +122,7 @@ internal sealed class ServidorLocalLinux : IDisposable
             _jsonActual = "{}";
             _listo = false;
             version = ++_version;
+            nav = ConstruirNavJson();
         }
         _media.CancelarTodo();
         _miniaturas.Cancelar();
@@ -98,16 +131,18 @@ internal sealed class ServidorLocalLinux : IDisposable
             string json;
             try
             {
-                json = _generador.Generar(ruta, modo, _config.TemaEfectivo, _config.autogiro, conservarHistorial && _historial.Count > 0);
+                json = _generador.Generar(ruta, modo, _config.TemaEfectivo, _config.autogiro, conservarHistorial && _atras.Count > 0);
                 json = AgregarArchivoId(json, ruta);
+                json = InsertarCampoJson(json, "nav", nav);
             }
             catch (Exception ex)
             {
                 json = "{\"modo\":\"tarjeta\",\"tema\":\"" + _config.TemaEfectivo + "\",\"nombre\":" + JsonEncoderEscape.Escape(Path.GetFileName(ruta)) + ",\"error\":" + JsonEncoderEscape.Escape(ex.Message) + "}";
+                json = InsertarCampoJson(json, "nav", nav);
             }
             lock (_candado)
             {
-                if (version == _version) { _jsonActual = json; _listo = true; }
+                if (version == _version) { _jsonActual = json; _listo = true; _historialValido = true; }
             }
         });
     }
@@ -128,28 +163,33 @@ internal sealed class ServidorLocalLinux : IDisposable
     {
         string ruta = _archivoActual;
         if (ruta == "" || !File.Exists(ruta)) return;
+        EmpujarActual();
         var (modo, _) = PreviewRouter.Clasificar("a." + ext);
         if (modo == ModoVista.ImagenNativa) modo = ModoVista.ImagenWeb;
         if (modo == ModoVista.Html) modo = ModoVista.Texto;
         if (modo is ModoVista.Zip or ModoVista.Carpeta or ModoVista.Sqlite or ModoVista.ImagenExtendida) modo = ModoVista.Tarjeta;
         string modoJs = modo.ToString().ToLowerInvariant();
+        string nav;
+        string json;
         lock (_candado)
         {
-            _jsonActual = "{\"modo\":\"" + modoJs + "\",\"ext\":" + JsonEncoderEscape.Escape(ext) + ",\"nombre\":" + JsonEncoderEscape.Escape(nombre) +
+            _dentroZip = true;
+            _zipIndice = indice;
+            _zipExt = ext;
+            _zipNombre = nombre;
+            json = "{\"modo\":\"" + modoJs + "\",\"ext\":" + JsonEncoderEscape.Escape(ext) + ",\"nombre\":" + JsonEncoderEscape.Escape(nombre) +
                 ",\"zipi\":" + indice + ",\"zipVolver\":1,\"zipNombre\":" + JsonEncoderEscape.Escape(Path.GetFileName(ruta)) +
                 ",\"tema\":\"" + _config.TemaEfectivo + "\",\"autogiro\":" + (_config.autogiro ? "true" : "false") + "}";
-            _jsonActual = AgregarArchivoId(_jsonActual, ruta);
-            _dentroZip = true;
+            json = AgregarArchivoId(json, ruta);
+            nav = ConstruirNavJson();
+            _jsonActual = InsertarCampoJson(json, "nav", nav);
             _listo = true;
             _version++;
+            _historialValido = true;
         }
     }
 
-    public void ZipVolver()
-    {
-        _dentroZip = false;
-        if (File.Exists(_archivoActual)) EstablecerArchivo(_archivoActual, conservarHistorial: true);
-    }
+    public void ZipVolver() => Atras();
 
     public bool CarpetaInterna(string nombre)
     {
@@ -160,22 +200,212 @@ internal sealed class ServidorLocalLinux : IDisposable
             string destino = Path.GetFullPath(Path.Combine(baseRuta, nombre));
             string prefijo = baseRuta.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
             if (!destino.StartsWith(prefijo, StringComparison.Ordinal) || (!File.Exists(destino) && !Directory.Exists(destino))) return false;
-            _historial.Push(baseRuta);
+            EmpujarActual();
             EstablecerArchivo(destino, conservarHistorial: true);
             return true;
         }
         catch { return false; }
     }
 
-    public void CarpetaVolver()
+    public void CarpetaVolver() => Atras();
+
+    // ---------- historial atrás / adelante ----------
+
+    private EntradaNav CapturarActual() => new(_archivoActual, _dentroZip, _zipIndice, _zipExt, _zipNombre);
+
+    private static bool Iguales(EntradaNav a, EntradaNav b) =>
+        a.EsZip == b.EsZip && a.ZipIndice == b.ZipIndice &&
+        string.Equals(a.Ruta, b.Ruta, StringComparison.OrdinalIgnoreCase);
+
+    private void EmpujarActual()
     {
-        if (_historial.Count == 0) return;
-        EstablecerArchivo(_historial.Pop(), conservarHistorial: true);
+        if (!_historialValido)
+        {
+            _atras.Clear();
+            _adelante.Clear();
+            return;
+        }
+        var actual = CapturarActual();
+        if (_atras.Count == 0 || !Iguales(_atras[^1], actual))
+        {
+            _atras.Add(actual);
+            while (_atras.Count > 100) _atras.RemoveAt(0);
+        }
+        _adelante.Clear();
+    }
+
+    public void Atras()
+    {
+        if (_atras.Count == 0) return;
+        var destino = _atras[^1];
+        _atras.RemoveAt(_atras.Count - 1);
+        _adelante.Add(CapturarActual());
+        Restaurar(destino);
+    }
+
+    public void Adelante()
+    {
+        if (_adelante.Count == 0) return;
+        var destino = _adelante[^1];
+        _adelante.RemoveAt(_adelante.Count - 1);
+        _atras.Add(CapturarActual());
+        Restaurar(destino);
+    }
+
+    private void Restaurar(EntradaNav e)
+    {
+        if (e.EsZip)
+        {
+            lock (_candado)
+            {
+                _archivoActual = e.Ruta;
+                _dentroZip = true;
+                _zipIndice = e.ZipIndice;
+                _zipExt = e.ZipExt;
+                _zipNombre = e.ZipNombre;
+                var (modo, _) = PreviewRouter.Clasificar("a." + e.ZipExt);
+                if (modo == ModoVista.ImagenNativa) modo = ModoVista.ImagenWeb;
+                if (modo == ModoVista.Html) modo = ModoVista.Texto;
+                if (modo is ModoVista.Zip or ModoVista.Carpeta or ModoVista.Sqlite or ModoVista.ImagenExtendida) modo = ModoVista.Tarjeta;
+                _modoActual = modo;
+                string json = "{\"modo\":\"" + modo.ToString().ToLowerInvariant() + "\",\"ext\":" + JsonEncoderEscape.Escape(e.ZipExt) +
+                    ",\"nombre\":" + JsonEncoderEscape.Escape(e.ZipNombre) + ",\"zipi\":" + e.ZipIndice +
+                    ",\"zipVolver\":1,\"zipNombre\":" + JsonEncoderEscape.Escape(Path.GetFileName(e.Ruta)) +
+                    ",\"tema\":\"" + _config.TemaEfectivo + "\",\"autogiro\":" + (_config.autogiro ? "true" : "false") + "}";
+                json = AgregarArchivoId(json, e.Ruta);
+                json = InsertarCampoJson(json, "nav", ConstruirNavJson());
+                _jsonActual = json;
+                _listo = true;
+                _version++;
+            }
+            return;
+        }
+        _dentroZip = false;
+        EstablecerArchivo(e.Ruta, conservarHistorial: true);
+    }
+
+    /// <summary>Sube a la carpeta que contiene el archivo o carpeta actual.</summary>
+    public void Subir()
+    {
+        string actual = _archivoActual;
+        if (string.IsNullOrEmpty(actual)) return;
+        string recorte = actual.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        string? padre = Directory.Exists(actual) ? Path.GetDirectoryName(recorte) : Path.GetDirectoryName(actual);
+        if (string.IsNullOrEmpty(padre) || string.Equals(padre, recorte, StringComparison.OrdinalIgnoreCase) || !Directory.Exists(padre)) return;
+        EmpujarActual();
+        _dentroZip = false;
+        EstablecerArchivo(padre, conservarHistorial: true);
+    }
+
+    /// <summary>Navega a una ruta elegida en las migas de pan.</summary>
+    public void NavRuta(string ruta)
+    {
+        if (string.IsNullOrWhiteSpace(ruta)) return;
+        ruta = ruta.Trim();
+        if (!File.Exists(ruta) && !Directory.Exists(ruta)) return;
+        EmpujarActual();
+        _dentroZip = false;
+        EstablecerArchivo(ruta, conservarHistorial: true);
+    }
+
+    private string ConstruirNavJson()
+    {
+        string actual = _archivoActual;
+        if (string.IsNullOrEmpty(actual)) return "";
+        var migas = new List<(string T, string? Ruta)>();
+        if (_dentroZip)
+        {
+            AgregarCarpetas(migas, Path.GetDirectoryName(actual) ?? "");
+            migas.Add((Path.GetFileName(actual), actual));
+            migas.Add((_zipNombre, null));
+        }
+        else if (Directory.Exists(actual))
+        {
+            string recorte = actual.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            string? padre = Path.GetDirectoryName(recorte);
+            AgregarCarpetas(migas, padre ?? "");
+            string nombre = Path.GetFileName(recorte);
+            migas.Add((string.IsNullOrEmpty(nombre) ? actual : nombre, null));
+        }
+        else
+        {
+            AgregarCarpetas(migas, Path.GetDirectoryName(actual) ?? "");
+            migas.Add((Path.GetFileName(actual), null));
+        }
+        var sb = new StringBuilder();
+        sb.Append("{\"puedeAtras\":").Append(_atras.Count > 0 ? "true" : "false")
+          .Append(",\"puedeAdelante\":").Append(_adelante.Count > 0 ? "true" : "false")
+          .Append(",\"puedeSubir\":").Append(PuedeSubir ? "true" : "false")
+          .Append(",\"migas\":[");
+        for (int i = 0; i < migas.Count; i++)
+        {
+            if (i > 0) sb.Append(',');
+            sb.Append("{\"t\":").Append(JsonEncoderEscape.Escape(migas[i].T));
+            if (migas[i].Ruta is { } r && i < migas.Count - 1)
+                sb.Append(",\"ruta\":").Append(JsonEncoderEscape.Escape(r));
+            sb.Append('}');
+        }
+        sb.Append("]}");
+        return sb.ToString();
+    }
+
+    private static void AgregarCarpetas(List<(string T, string? Ruta)> migas, string carpeta)
+    {
+        if (string.IsNullOrWhiteSpace(carpeta)) return;
+        string full;
+        try { full = Path.GetFullPath(carpeta); } catch { return; }
+        string? raiz = Path.GetPathRoot(full);
+        if (string.IsNullOrEmpty(raiz)) return;
+        var partes = new List<(string T, string? Ruta)>();
+        string etiquetaRaiz = raiz.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (etiquetaRaiz.Length == 0) etiquetaRaiz = raiz;
+        partes.Add((etiquetaRaiz, raiz));
+        string resto = full.Substring(raiz.Length).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (resto.Length > 0)
+        {
+            string acum = raiz;
+            foreach (var seg in resto.Split(new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                acum = Path.Combine(acum, seg);
+                partes.Add((seg, acum));
+            }
+        }
+        const int max = 5;
+        if (partes.Count > max)
+        {
+            migas.Add(("…", partes[partes.Count - max].Ruta));
+            for (int i = partes.Count - max + 1; i < partes.Count; i++) migas.Add(partes[i]);
+        }
+        else migas.AddRange(partes);
+    }
+
+    private static string InsertarCampoJson(string json, string campo, string valorJson)
+    {
+        if (string.IsNullOrEmpty(json) || string.IsNullOrEmpty(valorJson)) return json;
+        int cierre = json.LastIndexOf('}');
+        if (cierre < 0) return json;
+        string antes = json.Substring(0, cierre);
+        bool vacio = antes.TrimEnd().EndsWith("{", StringComparison.Ordinal);
+        return antes + (vacio ? "" : ",") + "\"" + campo + "\":" + valorJson + json.Substring(cierre);
     }
 
     public void AlternarTema()
     {
         _config.AlternarTema();
+        RefrescarVistaTema();
+    }
+
+    public void EstablecerTema(string tema)
+    {
+        if (tema is not ("auto" or "claro" or "oscuro")) return;
+        _config.tema = tema;
+        _config.Guardar();
+        RefrescarVistaTema();
+    }
+
+    private void RefrescarVistaTema()
+    {
+        if (_dentroZip) { Restaurar(CapturarActual()); return; }
         if (File.Exists(_archivoActual) || Directory.Exists(_archivoActual)) EstablecerArchivo(_archivoActual, conservarHistorial: true);
     }
 

@@ -1,6 +1,6 @@
-#define AppVersion "1.2.7"
-#define PublishDir "C:\Users\hrach\Documents\zcode-cami\vistia-source\release-1.2.7\Windows"
-#define OutputDir "C:\Users\hrach\Documents\zcode-cami\vistia-source\release-1.2.7"
+#define AppVersion "1.3.0"
+#define PublishDir "..\publish\1.3.0\Windows"
+#define OutputDir "..\publish\1.3.0"
 
 [Setup]
 AppId={{A5B5A1A2-76E0-4A59-967C-51A71A100700}
@@ -17,7 +17,7 @@ DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 OutputDir={#OutputDir}
 OutputBaseFilename=Vistia-{#AppVersion}-Setup
-SetupIconFile=C:\Users\hrach\Documents\zcode-cami\vistia-source\Vistia\icon.ico
+SetupIconFile=..\icon.ico
 UninstallDisplayIcon={app}\Vistia.exe
 Compression=lzma2/ultra64
 SolidCompression=yes
@@ -28,7 +28,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 CloseApplications=yes
 RestartApplications=no
 AppMutex=Vistia.InstanciaUnica
-VersionInfoVersion=1.2.7.0
+VersionInfoVersion=1.3.0.0
 VersionInfoCompany=Cami-OS
 VersionInfoDescription=Instalador de Vistia {#AppVersion}
 VersionInfoProductName=Vistia
@@ -45,30 +45,7 @@ Name: "{autodesktop}\Vistia"; Filename: "{app}\Vistia.exe"; IconFilename: "{app}
 Filename: "{app}\Vistia.exe"; Description: "Abrir Vistia"; Flags: nowait postinstall skipifsilent unchecked
 
 [Code]
-function DotNet10EnRaiz(Raiz: Integer): Boolean;
-var
-  Versiones: TArrayOfString;
-  I: Integer;
-begin
-  Result := False;
-  if RegGetSubkeyNames(Raiz,
-    'SOFTWARE\dotnet\Setup\InstalledVersions\x64\sharedfx\Microsoft.WindowsDesktop.App',
-    Versiones) then
-  begin
-    for I := 0 to GetArrayLength(Versiones) - 1 do
-      if Pos('10.', Versiones[I]) = 1 then
-      begin
-        Result := True;
-        Exit;
-      end;
-  end;
-end;
-
-function TieneDotNet10(): Boolean;
-begin
-  Result := DotNet10EnRaiz(HKLM) or DotNet10EnRaiz(HKCU);
-end;
-
+// Vistia 1.3.0 publica autocontenido (.NET 10 incluido): solo se comprueba WebView2.
 function WebView2EnRaiz(Raiz: Integer; const Subclave: String): Boolean;
 var
   Version: String;
@@ -104,21 +81,6 @@ begin
   Result := '';
   NeedsRestart := False;
   try
-    if not TieneDotNet10() then
-    begin
-      WizardForm.StatusLabel.Caption := 'Descargando .NET 10 Desktop Runtime...';
-      DownloadTemporaryFile(
-        'https://builds.dotnet.microsoft.com/dotnet/WindowsDesktop/10.0.15/windowsdesktop-runtime-10.0.15-win-x64.exe',
-        'windowsdesktop-runtime-win-x64.exe',
-        'e61b030c1673edfa3c0844502eff83198c46af9e7df70dfc6e2efc5b11ea513a', nil);
-      Descargado := ExpandConstant('{tmp}\windowsdesktop-runtime-win-x64.exe');
-      if not EjecutarRequisito(Descargado, '/install /quiet /norestart', NeedsRestart) then
-      begin
-        Result := 'No se pudo instalar .NET 10 Desktop Runtime. Revisa internet y vuelve a intentarlo.';
-        Exit;
-      end;
-    end;
-
     if not TieneWebView2() then
     begin
       WizardForm.StatusLabel.Caption := 'Descargando Microsoft Edge WebView2...';

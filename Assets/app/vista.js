@@ -20,6 +20,154 @@ function avisarListo() {
     try { window.chrome?.webview?.postMessage({ cmd: 'listo' }); } catch (e) { }
 }
 
+function enviarAlHost(dato) {
+    try { window.chrome?.webview?.postMessage(dato); } catch (e) { }
+}
+
+// ---------- barra de navegación (historial real, migas y volver) ----------
+function aplicarNav(nav) {
+    if (!nav) return;
+    const atras = document.getElementById('nav-atras');
+    const adelante = document.getElementById('nav-adelante');
+    const subir = document.getElementById('nav-subir');
+    const migas = document.getElementById('migas');
+    if (atras) atras.disabled = !nav.puedeAtras;
+    if (adelante) adelante.disabled = !nav.puedeAdelante;
+    if (subir) subir.disabled = !nav.puedeSubir;
+    if (!migas) return;
+    const lista = Array.isArray(nav.migas) ? nav.migas : [];
+    migas.replaceChildren();
+    lista.forEach((m, i) => {
+        const esActual = i === lista.length - 1;
+        const clicable = !esActual && !!m.ruta;
+        const nodo = document.createElement(clicable ? 'button' : 'span');
+        nodo.className = 'miga ' + (esActual ? 'miga-actual' : (clicable ? 'miga-btn' : 'miga-punto'));
+        nodo.textContent = m.t || '';
+        if (clicable) {
+            nodo.type = 'button';
+            nodo.title = m.t === '…' ? 'Ir a la carpeta superior' : 'Ir a ' + (m.t || 'la carpeta');
+            nodo.addEventListener('click', () => enviarAlHost({ cmd: 'nav-ruta', ruta: m.ruta }));
+        } else if (esActual) {
+            nodo.setAttribute('aria-current', 'page');
+            nodo.title = m.t || '';
+        }
+        migas.appendChild(nodo);
+        if (!esActual) {
+            const sep = document.createElement('span');
+            sep.className = 'miga-sep';
+            sep.setAttribute('aria-hidden', 'true');
+            sep.textContent = '/';
+            migas.appendChild(sep);
+        }
+    });
+    if (migas.scrollWidth > migas.clientWidth) migas.scrollLeft = migas.scrollWidth;
+}
+
+function actualizarVolver(estado) {
+    const volver = document.getElementById('volver');
+    if (!volver) return;
+    if (estado.zipVolver) {
+        volver.hidden = false;
+        volver.textContent = 'Volver a ' + (estado.zipNombre || 'el comprimido');
+        volver.title = 'Volver a la lista del comprimido';
+        volver.onclick = () => enviarAlHost({ cmd: 'zip-volver' });
+    } else if (estado.volverCarpeta) {
+        volver.hidden = false;
+        volver.textContent = 'Volver a la carpeta';
+        volver.title = 'Volver a la carpeta anterior';
+        volver.onclick = () => enviarAlHost({ cmd: 'carpeta-volver' });
+    } else {
+        volver.hidden = true;
+        volver.onclick = null;
+    }
+}
+
+(function conectarBarra() {
+    for (const id of ['nav-atras', 'nav-adelante', 'nav-subir']) {
+        const boton = document.getElementById(id);
+        if (boton) boton.addEventListener('click', () => { if (!boton.disabled) enviarAlHost({ cmd: id }); });
+    }
+    const enEdicion = () => {
+        const a = document.activeElement;
+        if (!a) return false;
+        const tag = a.tagName.toLowerCase();
+        return tag === 'input' || tag === 'textarea' || tag === 'select' || a.isContentEditable;
+    };
+    const enControlTexto = ev => {
+        if (enEdicion()) return true;
+        const t = ev.target;
+        if (!t || t.nodeType !== 1) return false;
+        const tag = t.tagName.toLowerCase();
+        return tag === 'input' || tag === 'textarea' || tag === 'select' || !!t.closest('[contenteditable="true"]');
+    };
+    const enReproductor = () => !!document.querySelector('#pantalla .reproductor');
+    const enControlInteractivo = ev => {
+        const t = ev.target;
+        if (!t || !t.closest) return false;
+        return !!t.closest('button, a[href], input, textarea, select, [role="button"], [role="link"], [role="tab"], [contenteditable="true"]');
+    };
+    const atajoHost = (ev, accion) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        enviarAlHost({ cmd: 'atajo', accion });
+    };
+    window.addEventListener('keydown', ev => {
+        if (ev.defaultPrevented) return;
+        if (ev.key === 'F11' && !ev.ctrlKey && !ev.altKey && !ev.metaKey) { atajoHost(ev, 'pantalla-completa'); return; }
+        // Alt+←/→: historial real de vistas.
+        if (ev.altKey && !ev.ctrlKey && !ev.metaKey && !ev.shiftKey) {
+            if (ev.key === 'ArrowLeft') {
+                const b = document.getElementById('nav-atras');
+                if (b && !b.disabled) { ev.preventDefault(); enviarAlHost({ cmd: 'nav-atras' }); }
+            } else if (ev.key === 'ArrowRight') {
+                const b = document.getElementById('nav-adelante');
+                if (b && !b.disabled) { ev.preventDefault(); enviarAlHost({ cmd: 'nav-adelante' }); }
+            }
+            return;
+        }
+        if (ev.ctrlKey && !ev.altKey && !ev.metaKey && !ev.shiftKey) {
+            if (!enEdicion()) {
+                const k = ev.key;
+                if (k === 'f' || k === 'F') { atajoHost(ev, 'fijar'); return; }
+                if (k === 'i' || k === 'I') { atajoHost(ev, 'info'); return; }
+                if (k === 'e' || k === 'E') { atajoHost(ev, 'editor'); return; }
+                if (k === '+' || k === '=') { atajoHost(ev, 'zoom-mas'); return; }
+                if (k === '-' || k === '_') { atajoHost(ev, 'zoom-menos'); return; }
+                if (k === '0') { atajoHost(ev, 'zoom-reset'); return; }
+            }
+            return;
+        }
+        if (ev.ctrlKey || ev.altKey || ev.metaKey || ev.shiftKey) return;
+        // ←/→ archivo: el reproductor conserva sus flechas para buscar y los campos de
+        // texto/IME siguen normales. El resto del visor delega en el host.
+        if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') {
+            if (enReproductor() || enControlTexto(ev)) return;
+            atajoHost(ev, ev.key === 'ArrowLeft' ? 'anterior' : 'siguiente');
+            return;
+        }
+        // Enter abre con la app del sistema salvo que el foco esté en un control
+        // (botones, enlaces, filas del ZIP, campos) que deba recibir la tecla.
+        if (ev.key === 'Enter') {
+            if (ev.repeat || enControlTexto(ev) || enControlInteractivo(ev)) return;
+            atajoHost(ev, 'enter');
+        }
+    }, true);
+    const lateral = ev => {
+        // XButton1 = button 3 (atrás), XButton2 = button 4 (adelante).
+        if (ev.button === 3) {
+            ev.preventDefault();
+            const b = document.getElementById('nav-atras');
+            if (b && !b.disabled) enviarAlHost({ cmd: 'nav-atras' });
+        } else if (ev.button === 4) {
+            ev.preventDefault();
+            const b = document.getElementById('nav-adelante');
+            if (b && !b.disabled) enviarAlHost({ cmd: 'nav-adelante' });
+        }
+    };
+    window.addEventListener('mousedown', lateral, true);
+    window.addEventListener('auxclick', lateral, true);
+})();
+
 // ruta de contenido: archivo directo o entrada interna del comprimido (sin descomprimir)
 function origen(estado) {
     const base = estado.zipi != null
@@ -44,25 +192,25 @@ function tamHumano(b) {
     return (b / 1073741824).toFixed(2) + ' GB';
 }
 
-// ---------- iconos (línea, estilo tintero) ----------
+// ---------- iconos (línea propia, 24×24, trazo uniforme, un solo color) ----------
 const ICONOS = {
-    imagen: '<rect x="4" y="5" width="24" height="20" rx="3"/><circle cx="12" cy="12" r="2.6"/><path d="M6 22l6.5-7 4 4.5 3.5-4 5 6.5"/>',
-    musica: '<path d="M10 20V7l12-2v13"/><circle cx="7.5" cy="20" r="2.6"/><circle cx="19.5" cy="18" r="2.6"/>',
-    video: '<rect x="4" y="6" width="24" height="18" rx="3"/><path d="M13 11l7 4-7 4z"/>',
-    pdf: '<path d="M8 4h11l5 5v19H8z"/><path d="M19 4v5h5"/><path d="M11.5 17c0-2 1-3 2.5-3s2.5 1 2.5 3-1 3-2.5 3-2.5-1-2.5-3z"/>',
-    documento: '<path d="M8 4h11l5 5v19H8z"/><path d="M19 4v5h5"/><path d="M11 14h10M11 18h10M11 22h7"/>',
-    hoja: '<rect x="5" y="5" width="22" height="22" rx="2"/><path d="M5 12h22M5 19h22M12 5v22M19 5v22"/>',
-    presentacion: '<rect x="4" y="6" width="24" height="17" rx="2"/><path d="M16 23v4M11 27h10"/><path d="M11 18V12l8 3z"/>',
-    comprimido: '<rect x="6" y="4" width="20" height="24" rx="2"/><path d="M16 4v3M16 9v3M16 14v3"/><rect x="14" y="19" width="4" height="5" rx="1"/>',
-    modelo: '<path d="M16 4l11 6.5v13L16 30 5 23.5v-13z"/><path d="M5 10.5l11 6.5 11-6.5M16 17v13"/>',
-    fuente: '<path d="M6 24L13 6l7 18M9 18h8"/><path d="M22 24c0-4 6-4 6-1 0 2-3 2-3 4 0 1 1 1 2 1"/>',
-    texto: '<path d="M8 4h11l5 5v19H8z"/><path d="M19 4v5h5"/><path d="M11 15h10M11 19h10M11 23h6"/>',
-    carpeta: '<path d="M4 8a2 2 0 0 1 2-2h7l3 3h10a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/>',
-    archivo: '<path d="M8 4h11l5 5v19H8z"/><path d="M19 4v5h5"/><path d="M16 14v8M12.5 19l3.5 3 3.5-3"/>'
+    imagen: '<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9" r="1.8"/><path d="M3 17l5-5 4 4 3-3 6 6"/>',
+    musica: '<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>',
+    video: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9l5 3-5 3z"/>',
+    pdf: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M9.5 16.5c2.2-.4 3.6-1.6 4.5-3.5"/><path d="M9.5 12.5h5"/>',
+    documento: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M9 12h6M9 15h6M9 18h4"/>',
+    hoja: '<rect x="3.5" y="3.5" width="17" height="17" rx="2.5"/><path d="M3.5 9h17M3.5 15h17M9 3.5v17M15 3.5v17"/>',
+    presentacion: '<rect x="3" y="4" width="18" height="13" rx="2.5"/><path d="M12 17v4M8 21h8"/><path d="M10 8l4.5 2.5L10 13z"/>',
+    comprimido: '<rect x="6" y="3" width="12" height="18" rx="2"/><path d="M12 3v3M12 8v2.5M12 13v2.5"/><rect x="9.5" y="16" width="5" height="3" rx="1"/>',
+    modelo: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/>',
+    fuente: '<path d="M6 19L11 5h2l5 14"/><path d="M8.5 14h7"/>',
+    texto: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M9 13h6M9 17h4"/>',
+    carpeta: '<path d="M3.5 6.5a2 2 0 0 1 2-2h4l2.2 2.2h6.8a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5.5a2 2 0 0 1-2-2z"/>',
+    archivo: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M12 11v6M9.5 14.5L12 17l2.5-2.5"/>'
 };
 function svgIcono(cat) {
     const d = ICONOS[cat] || ICONOS.archivo;
-    return '<svg class="ico" viewBox="0 0 32 32">' + d + '</svg>';
+    return '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' + d + '</svg>';
 }
 
 function categoria(ext) {
@@ -83,7 +231,8 @@ function categoria(ext) {
 
 // ---------- visores ----------
 
-async function visorImagen(estado) {
+async function visorImagen(estado, seguir = () => true) {
+    if (!seguir()) return;
     pantalla.innerHTML = '<div class="v-imagen"><div class="imagen-herramientas" role="toolbar" aria-label="Transformar imagen">' +
         '<button type="button" data-accion="izquierda" title="Girar 90 grados a la izquierda">Girar −90°</button>' +
         '<button type="button" data-accion="derecha" title="Girar 90 grados a la derecha">Girar +90°</button>' +
@@ -98,6 +247,7 @@ async function visorImagen(estado) {
         imagen.src = estado.src || origen(estado);
         if (imagen.complete && imagen.naturalWidth > 0) resolve();
     });
+    if (!seguir()) return;
     let giro = 0, horizontal = 1, vertical = 1;
     const restablecer = pantalla.querySelector('[data-accion="restablecer"]');
     function aplicar() {
@@ -175,7 +325,7 @@ async function visorTexto(estado, destino = pantalla, seguir = () => true) {
     const datos = await obtenerTexto(estado);
     if (!seguir()) return;
     const texto = datos.texto;
-    destino.innerHTML = '<div class="v-codigo"><div class="codigo-herramientas"><input type="search" placeholder="Buscar en el código" aria-label="Buscar en el código"><button type="button" class="cod-buscar">Siguiente</button><span class="cod-conteo"></span><span class="cod-espacio"></span><button type="button" class="cod-envolver">Ajustar líneas</button><button type="button" class="cod-copiar">Copiar</button><button type="button" class="cod-editor">Abrir en editor</button></div><div class="codigo-aviso"></div><pre><code></code></pre></div>';
+    destino.innerHTML = '<div class="v-codigo"><div class="codigo-herramientas"><div class="cod-buscar-caja"><svg class="cod-buscar-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input type="search" placeholder="Buscar en el código" aria-label="Buscar en el código" autocomplete="off" spellcheck="false"><span class="cod-buscar-linea" aria-hidden="true"></span></div><button type="button" class="cod-buscar">Siguiente</button><span class="cod-conteo" role="status"></span><span class="cod-espacio"></span><button type="button" class="cod-envolver">Ajustar líneas</button><button type="button" class="cod-copiar">Copiar</button><button type="button" class="cod-editor">Abrir en editor</button></div><div class="codigo-aviso"></div><pre><code></code></pre></div>';
     const caja = destino.querySelector('.v-codigo');
     const code = caja.querySelector('code');
     const aviso = caja.querySelector('.codigo-aviso');
@@ -238,52 +388,82 @@ function crearMarcoHtml(estado) {
 }
 
 function visorHtml(estado) {
-    pantalla.innerHTML = '<div class="v-html"><div class="html-aviso">Vista estática aislada · JavaScript, formularios y red desactivados · Código para ver la fuente · Dividir para ver ambas</div><div class="html-contenido"></div></div>';
+    pantalla.innerHTML = '<div class="v-html"><div class="html-aviso">Vista estática aislada: JavaScript, formularios y red desactivados. Abre Código para ver la fuente o Dividir para ver ambas.</div><div class="html-contenido"></div></div>';
     pantalla.querySelector('.html-contenido').appendChild(crearMarcoHtml(estado));
 }
 
 async function dividirHtml(estado) {
-    pantalla.innerHTML = '<div class="v-html-dividido"><section><div class="html-seccion">PÁGINA</div><div class="html-lado"></div></section><section><div class="html-seccion">CÓDIGO FUENTE</div><div class="codigo-lado"></div></section></div>';
+    pantalla.innerHTML = '<div class="v-html-dividido"><section><div class="html-seccion">Página</div><div class="html-lado"></div></section><section><div class="html-seccion">Código fuente</div><div class="codigo-lado"></div></section></div>';
     pantalla.querySelector('.html-lado').appendChild(crearMarcoHtml(estado));
     await visorTexto(estado, pantalla.querySelector('.codigo-lado'));
 }
 
-async function visorMarkdown(estado, seguir = () => true) {
-    const texto = await (await fetch(origen(estado))).text();
-    if (!seguir()) return;
-    pantalla.innerHTML = '<div class="v-markdown"></div>';
-    const caja = pantalla.firstChild;
+function limpiarHtmlMarkdown(html) {
+    if (window.DOMPurify) {
+        return window.DOMPurify.sanitize(html, {
+            FORBID_TAGS: ['style', 'form', 'input', 'button', 'textarea', 'select', 'option'],
+            FORBID_ATTR: ['style'],
+            ALLOW_DATA_ATTR: false
+        });
+    }
+    // Respaldo mínimo si DOMPurify no cargó (no debería ocurrir: es local).
     const plantilla = document.createElement('template');
-    plantilla.innerHTML = window.marked.parse(texto);
-    plantilla.content.querySelectorAll('script,iframe,object,embed,link,meta,base,form').forEach(n => n.remove());
+    plantilla.innerHTML = html;
+    plantilla.content.querySelectorAll('script,iframe,object,embed,link,meta,base,form,style').forEach(n => n.remove());
     plantilla.content.querySelectorAll('*').forEach(n => {
         for (const a of Array.from(n.attributes)) {
             if (/^on/i.test(a.name) || (/^(href|src)$/i.test(a.name) && /^\s*javascript:/i.test(a.value))) n.removeAttribute(a.name);
         }
     });
+    const caja = document.createElement('div');
     caja.appendChild(plantilla.content.cloneNode(true));
-    caja.querySelectorAll('img').forEach(i => { i.onerror = () => i.remove(); });
+    return caja.innerHTML;
 }
 
-async function visorDocx(estado) {
+async function visorMarkdown(estado, seguir = () => true) {
+    const respuesta = await fetch(origen(estado));
+    if (!respuesta.ok) throw new Error('No se pudo leer el Markdown (HTTP ' + respuesta.status + ')');
+    const texto = await respuesta.text();
+    if (!seguir()) return;
+    pantalla.innerHTML = '<div class="v-markdown"></div>';
+    const caja = pantalla.firstChild;
+    const limpio = limpiarHtmlMarkdown(window.marked.parse(texto));
+    caja.innerHTML = limpio;
+    caja.querySelectorAll('a[href]').forEach(a => {
+        const href = a.getAttribute('href') || '';
+        if (/^\s*(javascript|data|vbscript):/i.test(href)) a.removeAttribute('href');
+    });
+    caja.querySelectorAll('img').forEach(i => { i.onerror = () => i.remove(); i.loading = 'lazy'; });
+}
+
+async function visorDocx(estado, seguir = () => true) {
+    if (!seguir()) return;
     // visor propio: el texto completo sale al instante (parser C#); el formato se pide aparte
     if (estado.textoDocx && estado.textoDocx.length) {
         let parrafos = '';
         for (const p of estado.textoDocx) parrafos += '<p>' + escapar(p) + '</p>';
         pantalla.innerHTML = '<div class="v-docx-texto"><div class="aviso-propio">Texto completo al instante · visor propio de Vistia</div>' +
-            '<button class="boton-formato">Ver con formato</button><div class="docx-parrafos">' + parrafos + '</div></div>';
+            '<button class="boton-formato" type="button">Ver con formato</button><div class="docx-parrafos">' + parrafos + '</div></div>';
         pantalla.querySelector('.boton-formato').onclick = () => renderDocxCompleto(estado);
         avisarListo();
         return;
     }
-    await renderDocxCompleto(estado);
+    await renderDocxCompleto(estado, seguir);
 }
 
-async function renderDocxCompleto(estado) {
+async function renderDocxCompleto(estado, seguir = () => true) {
+    if (!seguir()) return;
     pantalla.innerHTML = '<div class="v-docx"></div>';
     const caja = pantalla.firstChild;
-    const buf = await (await fetch(origen(estado))).arrayBuffer();
-    await window.docx.renderAsync(buf, caja);
+    try {
+        const respuesta = await fetch(origen(estado));
+        if (!respuesta.ok) throw new Error('No se pudo leer el documento (HTTP ' + respuesta.status + ')');
+        const buf = await respuesta.arrayBuffer();
+        if (!seguir()) return;
+        await window.docx.renderAsync(buf, caja);
+    } catch (error) {
+        if (seguir()) tarjetaError(estado, error);
+    }
 }
 
 function letrasColumna(n) {
@@ -401,7 +581,8 @@ async function visorSqlite(estado, seguir = () => true) {
     await cargar(0, 0);
 }
 
-async function visorPptx(estado) {
+async function visorPptx(estado, seguir = () => true) {
+    if (!seguir()) return;
     // visor propio: texto de todas las láminas al instante (parser C#)
     if (estado.laminas && estado.laminas.length) {
         let listado = '';
@@ -409,23 +590,29 @@ async function visorPptx(estado) {
             listado += '<div class="lamina"><div class="lamina-n">Lámina ' + l.n + '</div><div class="lamina-t">' + escapar(l.t) + '</div></div>';
         }
         pantalla.innerHTML = '<div class="v-pptx-texto"><div class="aviso-propio">Láminas al instante · visor propio de Vistia</div>' +
-            '<button class="boton-formato">Ver las diapositivas</button><div class="laminas">' + listado + '</div></div>';
+            '<button class="boton-formato" type="button">Ver las diapositivas</button><div class="laminas">' + listado + '</div></div>';
         pantalla.querySelector('.boton-formato').onclick = () => renderPptxCompleto(estado);
         avisarListo();
         return;
     }
-    await renderPptxCompleto(estado);
+    await renderPptxCompleto(estado, seguir);
 }
 
-async function renderPptxCompleto(estado) {
+async function renderPptxCompleto(estado, seguir = () => true) {
+    if (!seguir()) return;
     pantalla.innerHTML = '<div class="v-pptx"></div>';
     const caja = pantalla.firstChild;
     try {
         const mod = await import('pptx-preview');
-        const buf = await (await fetch(origen(estado))).arrayBuffer();
+        if (!seguir()) return;
+        const respuesta = await fetch(origen(estado));
+        if (!respuesta.ok) throw new Error('No se pudo leer la presentación (HTTP ' + respuesta.status + ')');
+        const buf = await respuesta.arrayBuffer();
+        if (!seguir()) return;
         const visor = mod.init(caja, { width: 940, height: 540 });
         visor.preview(buf);
     } catch (err) {
+        if (!seguir()) return;
         pantalla.innerHTML = '<div class="v-tarjeta"><div class="tarjeta">' + svgIcono('presentacion') +
             '<div class="n">Vista de PowerPoint no disponible para este archivo</div>' +
             '<div class="d">Pulsa Enter para abrirlo con PowerPoint</div></div></div>';
@@ -483,7 +670,7 @@ async function visorZip(estado, seguir = () => true) {
         const clicable = !esCarpeta && f.i != null && f.s !== 0 && !f.a;
         const aviso = f.a ? ' <span class="zip-bloqueada">' + escapar(f.a) + '</span>' : '';
         filas += '<tr class="' + (clicable ? 'fila-abrir' : (f.a ? 'fila-bloqueada' : '')) + '"' +
-            (clicable ? ' data-i="' + f.i + '" data-e="' + escapar(f.e) + '" data-n="' + escapar(f.n) + '"' : '') +
+            (clicable ? ' tabindex="0" role="button" aria-label="Abrir ' + escapar(f.n) + '" data-i="' + f.i + '" data-e="' + escapar(f.e) + '" data-n="' + escapar(f.n) + '"' : '') +
             '><td class="' + (esCarpeta ? 'carpeta' : '') + '">' + escapar(f.n) + aviso + '</td><td>' + tamHumano(f.t) + '</td><td>' + tamHumano(f.c) + '</td></tr>';
     }
     pantalla.innerHTML =
@@ -494,21 +681,28 @@ async function visorZip(estado, seguir = () => true) {
         ' · lectura directa máxima 64 MB, sin extracción a disco</div>' +
         '<div class="zip-lista"><table><thead><tr><th>Entrada</th><th>Tamaño</th><th>Comprimido</th></tr></thead><tbody>' + filas + '</tbody></table></div></div>';
     if (estado.mc) {
-        const modulo = await import('/app/minecraft.js');
-        if (!seguir()) return;
-        const lista = pantalla.querySelector('.zip-lista');
-        const panel = modulo.crearMinecraftPanel(estado, lista);
-        pantalla.querySelector('.v-zip').insertBefore(panel, lista);
+        try {
+            const modulo = await import('/app/minecraft.js');
+            if (!seguir()) return;
+            const lista = pantalla.querySelector('.zip-lista');
+            const panel = modulo.crearMinecraftPanel(estado, lista);
+            if (panel) pantalla.querySelector('.v-zip').insertBefore(panel, lista);
+        } catch (e) {
+            // El panel Minecraft es un extra: si falla, la lista del ZIP sigue usable.
+            enviarAlHost({ cmd: 'jserror', msg: 'Minecraft: ' + String((e && e.message) || e) });
+        }
     }
-    // abrir entradas internas sin descomprimir
+    // abrir entradas internas sin descomprimir (ratón y teclado)
+    const abrirFila = tr => {
+        enviarAlHost({
+            cmd: 'zip-abrir', i: parseInt(tr.dataset.i, 10),
+            ext: tr.dataset.e || '', nombre: tr.dataset.n || ''
+        });
+    };
     pantalla.querySelectorAll('tr.fila-abrir').forEach(tr => {
-        tr.onclick = () => {
-            try {
-                window.chrome?.webview?.postMessage({
-                    cmd: 'zip-abrir', i: parseInt(tr.dataset.i, 10),
-                    ext: tr.dataset.e || '', nombre: tr.dataset.n || ''
-                });
-            } catch (e) { }
+        tr.onclick = () => abrirFila(tr);
+        tr.onkeydown = ev => {
+            if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); abrirFila(tr); }
         };
     });
 }
@@ -531,16 +725,27 @@ function visorCarpeta(estado) {
     });
 }
 
-function visorFuente(estado) {
-    const familia = 'TinteroVistaFuente';
-    pantalla.innerHTML = '<style>@font-face{font-family:"' + familia + '";src:url("' + origen(estado) + '");}</style>' +
-        '<div class="v-fuente" style="font-family:\'' + familia + '\'">' +
+async function visorFuente(estado, seguir = () => true) {
+    const familia = 'VistiaVistaFuente';
+    pantalla.innerHTML = '<div class="v-fuente">' +
+        '<div class="fuente-etiqueta">Vista previa de la fuente · ' + escapar((estado.ext || '').toLowerCase()) + '</div>' +
         '<div class="muestra1">AaBbCcDdEeFf 0123456789</div>' +
-        '<div class="muestra1" style="color:var(--acento)">áéíóú ÁÉÍÓÚ ñÑ üÜ ¿? ¡!</div>' +
-        '<hr><div class="muestra2">La tinta fluye sobre el papel cálido de Vistia.</div>' +
-        '<div class="muestra2" style="font-style:italic">Vista previa de la fuente ' + escapar(estado.nombre) + '</div>' +
-        '<hr><div class="muestra3">ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 !@#%*()[]{} - _ = + / &</div>' +
+        '<div class="muestra1 fuente-acento">áéíóú ÁÉÍÓÚ ñÑ üÜ ¿? ¡!</div>' +
+        '<hr><div class="muestra2">El trazo se ve nítido en Vistia.</div>' +
+        '<div class="muestra2 fuente-cursiva">Vista previa de la fuente ' + escapar(estado.nombre || '') + '</div>' +
+        '<hr><div class="muestra3">ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 !@#%*()[]{} - _ = + / &amp;</div>' +
         '</div>';
+    const caja = pantalla.firstChild;
+    // FontFace + CSSOM: no hace falta <style> ni style="" (CSP estricta para estilos).
+    try {
+        const fuente = new FontFace(familia, 'url("' + origen(estado) + '")');
+        await fuente.load();
+        if (!seguir()) return;
+        document.fonts.add(fuente);
+        caja.style.fontFamily = '"' + familia + '", "Segoe UI Variable Text", "Segoe UI", sans-serif';
+    } catch (e) {
+        // La vista sigue legible con la tipografía de respaldo.
+    }
 }
 
 function visorTarjeta(estado) {
@@ -548,21 +753,21 @@ function visorTarjeta(estado) {
     if (estado.error) {
         pantalla.innerHTML = '<div class="v-tarjeta"><div class="tarjeta">' + svgIcono(cat) +
             '<div class="n">No se pudo mostrar ' + escapar(estado.nombre || 'el archivo') + '</div>' +
-            '<div class="d">' + escapar(estado.error) + '</div><div class="pista">Enter abre con su aplicación</div></div></div>';
+            '<div class="d">' + escapar(estado.error) + '</div><div class="pista">Pulsa Enter para abrirlo con su aplicación</div></div></div>';
         return;
     }
     pantalla.innerHTML = '<div class="v-tarjeta"><div class="tarjeta">' + svgIcono(cat) +
         '<div class="n">' + escapar(estado.nombre) + '</div>' +
-        '<div class="d">' + (estado.ext ? escapar(estado.ext.toUpperCase()) + ' - ' : '') + tamHumano(estado.tam) +
-        (estado.modif ? ' - modificado ' + escapar(estado.modif) : '') + '</div>' +
-        '<div class="pista">Enter abre con su aplicacion - espacio cierra</div></div></div>';
+        '<div class="d">' + (estado.ext ? escapar(estado.ext.toUpperCase()) + ' · ' : '') + tamHumano(estado.tam) +
+        (estado.modif ? ' · modificado ' + escapar(estado.modif) : '') + '</div>' +
+        '<div class="pista">Enter abre con su aplicación · Espacio cierra</div></div></div>';
 }
 
 function tarjetaError(estado, err) {
     pantalla.innerHTML = '<div class="v-tarjeta"><div class="tarjeta">' + svgIcono('archivo') +
         '<div class="n">No se pudo mostrar</div>' +
         '<div class="d">' + escapar(err && err.message || err) + '</div>' +
-        '<div class="pista">Enter abre con su aplicacion</div></div></div>';
+        '<div class="pista">Pulsa Enter para abrirlo con su aplicación</div></div></div>';
 }
 
 // ---------- mensajes del host ----------
@@ -575,6 +780,7 @@ function detenerVisores() {
     catch (e) { try { window.chrome?.webview?.postMessage({ cmd: 'jserror', msg: 'stop 3d: ' + String(e) }); } catch (_) { } }
     window.__alternarMedia = null;
     window.__pararMedia = null;
+    window.__mediaTecla = null;
     window.__parar3d = null;
 }
 
@@ -594,6 +800,7 @@ try {
     window.chrome?.webview?.addEventListener('message', ev => {
         const d = ev.data || {};
         if (d.cmd === 'toggle' && window.__alternarMedia) window.__alternarMedia();
+        if (d.cmd === 'media-tecla' && d.tecla && window.__mediaTecla) window.__mediaTecla(String(d.tecla));
         if (d.cmd === 'stop') detenerVisores();
         if (d.cmd === 'estado' && d.estado) {
             try { window.chrome?.webview?.postMessage({ cmd: 'estado-recibido', modo: d.estado.modo }); } catch (e) { }
@@ -603,13 +810,28 @@ try {
             ejecutarVista(() => mostrarEstado(estadoActual), estadoActual);
             return;
         }
+        if (d.cmd === 'nav' && d.nav) {
+            aplicarNav(d.nav);
+            if (estadoActual) estadoActual.nav = d.nav;
+            return;
+        }
+        if (d.cmd === 'imagen-transform' && d.accion) {
+            const permitidas = ['izquierda', 'derecha', 'horizontal', 'vertical', 'restablecer'];
+            if (!permitidas.includes(d.accion)) return;
+            const boton = pantalla.querySelector('[data-accion="' + d.accion + '"]');
+            if (boton && !boton.disabled) boton.click();
+            return;
+        }
         if (!estadoActual) return;
-        if (d.cmd === 'codigo') ejecutarVista(() => visorTexto(estadoActual), estadoActual);
+        if (d.cmd === 'codigo' && (estadoActual.modo === 'html' || estadoActual.modo === 'markdown')) {
+            detenerVisores();
+            ejecutarVista(() => visorTexto(estadoActual), estadoActual);
+        }
         if (d.cmd === 'pagina') {
             detenerVisores();
             if (estadoActual.modo === 'html') ejecutarVista(() => visorHtml(estadoActual), estadoActual);
             else if (estadoActual.modo === 'markdown') ejecutarVista(() => visorMarkdown(estadoActual), estadoActual);
-            else ejecutarVista(() => visorTexto(estadoActual), estadoActual);
+            else ejecutarVista(() => mostrarEstado(estadoActual), estadoActual);
         }
         if (d.cmd === 'dividir' && estadoActual.modo === 'html') {
             detenerVisores();
@@ -634,40 +856,26 @@ async function mostrarEstado(estado) {
     const seguir = () => generacion === generacionVista;
     document.body.className = estado.tema === 'oscuro' ? 'tema-oscuro' : 'tema-claro';
     actualizarCompatibilidad(estado);
-    // barra de regreso al comprimido (estamos viendo un archivo interno)
-    const volver = document.getElementById('volver');
-    if (volver) {
-        if (estado.zipVolver) {
-            volver.dataset.cmd = 'zip-volver';
-            volver.style.display = 'block';
-            volver.textContent = '← Volver a ' + (estado.zipNombre || 'comprimido');
-        } else if (estado.volverCarpeta) {
-            volver.dataset.cmd = 'carpeta-volver';
-            volver.style.display = 'block';
-            volver.textContent = '← Volver a la carpeta anterior';
-        } else {
-            volver.style.display = 'none';
-            volver.dataset.cmd = '';
-        }
-    }
+    aplicarNav(estado.nav);
+    actualizarVolver(estado);
     switch (estado.modo) {
-        case 'imagenweb': await visorImagen(estado); break;
+        case 'imagenweb': await visorImagen(estado, seguir); break;
         case 'media': await visorMedia(estado, seguir); break;
         case 'skin': { const m = await import('/app/skin.js'); if (!seguir()) return; await m.initSkin(estado, pantalla, seguir); break; }
-        case 'pdf': visorPdf(estado); break;
-        case 'html': visorHtml(estado); break;
+        case 'pdf': if (seguir()) visorPdf(estado); break;
+        case 'html': if (seguir()) visorHtml(estado); break;
         case 'texto': await visorTexto(estado, pantalla, seguir); break;
         case 'markdown': await visorMarkdown(estado, seguir); break;
-        case 'docx': await visorDocx(estado); break;
+        case 'docx': await visorDocx(estado, seguir); break;
         case 'hoja': await visorHoja(estado, seguir); break;
         case 'sqlite': await visorSqlite(estado, seguir); break;
-        case 'presentacion': await visorPptx(estado); break;
+        case 'presentacion': await visorPptx(estado, seguir); break;
         case 'zip': await visorZip(estado, seguir); break;
-        case 'carpeta': visorCarpeta(estado); break;
-        case 'fuente': visorFuente(estado); break;
+        case 'carpeta': if (seguir()) visorCarpeta(estado); break;
+        case 'fuente': await visorFuente(estado, seguir); break;
         case 'modelo3d': { const m = await import('/app/modelo.js'); if (!seguir()) return; await m.initModelo(estado, pantalla, seguir); break; }
         case 'psd': await visorPsd(estado, seguir); break;
-        default: visorTarjeta(estado); break;
+        default: if (seguir()) visorTarjeta(estado); break;
     }
 }
 
@@ -675,7 +883,8 @@ async function mostrarEstado(estado) {
 window.__vistia = Object.freeze({
     codigo: () => visorTexto(estadoActual),
     dividir: () => dividirHtml(estadoActual),
-    pagina: () => visorHtml(estadoActual)
+    pagina: () => visorHtml(estadoActual),
+    estado: () => estadoActual
 });
 
 // ---------- principal ----------

@@ -21,7 +21,8 @@ function escapar(s) {
 export async function initModelo(estado, contenedor, esActual = () => true) {
     if (!esActual()) return;
     const oscuro = estado.tema === 'oscuro';
-    const fondo = oscuro ? 0x1F1A16 : 0xF7F1E7;
+    // Paleta Asfalto / Lienzo
+    const fondo = oscuro ? 0x0D0E0F : 0xF3F4F1;
 
     const escena = new THREE.Scene();
     escena.background = new THREE.Color(fondo);
@@ -31,28 +32,30 @@ export async function initModelo(estado, contenedor, esActual = () => true) {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     contenedor.appendChild(renderer.domElement);
 
-    // luces suaves
-    escena.add(new THREE.HemisphereLight(0xfff4e0, 0x5a4a3a, oscuro ? 1.0 : 1.25));
-    const sol = new THREE.DirectionalLight(0xffffff, oscuro ? 1.7 : 2.1);
+    // Luces neutras de estudio: el modelo conserva su color real.
+    escena.add(new THREE.HemisphereLight(0xffffff, oscuro ? 0x3A4048 : 0x8A9098, oscuro ? 1.05 : 1.3));
+    const sol = new THREE.DirectionalLight(0xffffff, oscuro ? 1.7 : 2.0);
     sol.position.set(3, 6, 4);
     escena.add(sol);
-    const relleno = new THREE.DirectionalLight(0xffe8d0, 0.75);
+    const relleno = new THREE.DirectionalLight(0xfff1d6, 0.65);
     relleno.position.set(-4, 2, -3);
     escena.add(relleno);
 
     const progreso = document.createElement('div');
     progreso.className = 'modelo-progreso';
-    progreso.textContent = 'Cargando...';
+    progreso.textContent = 'Cargando…';
     contenedor.appendChild(progreso);
 
     const orbita = new OrbitControls(camara, renderer.domElement);
     orbita.enableDamping = true;
     orbita.dampingFactor = 0.08;
-    orbita.autoRotate = !!estado.autogiro;
+    orbita.autoRotate = !!estado.autogiro && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     orbita.autoRotateSpeed = 1.1;
     orbita.addEventListener('start', () => { orbita.autoRotate = false; });
 
-    const url = '/file/' + encodeURIComponent(estado.ext || '');
+    // Identidad del archivo: evita que WebView2 reutilice el modelo anterior.
+    const url = '/file/' + encodeURIComponent(estado.ext || '') +
+        (estado.archivoId ? '?id=' + encodeURIComponent(estado.archivoId) : '');
     const ext = (estado.ext || '').toLowerCase();
     const alProgresar = ev => { if (ev.total) progreso.textContent = 'Cargando ' + Math.round(ev.loaded / ev.total * 100) + '%'; };
 
@@ -95,7 +98,7 @@ export async function initModelo(estado, contenedor, esActual = () => true) {
             if (!esActual()) { renderer.dispose(); return; }
             geo.computeVertexNormals();
             const mat = new THREE.MeshStandardMaterial({
-                color: 0xC9B8A3, roughness: 0.55, metalness: 0.05,
+                color: 0xB9C0C8, roughness: 0.55, metalness: 0.08,
                 vertexColors: !!geo.attributes.color, side: THREE.DoubleSide
             });
             objeto = new THREE.Mesh(geo, mat);
@@ -104,15 +107,18 @@ export async function initModelo(estado, contenedor, esActual = () => true) {
         }
     } catch (err) {
         progreso.remove();
+        renderer.dispose();
+        renderer.domElement.remove();
         const e = document.createElement('div');
         e.className = 'modelo-error';
         e.innerHTML = '<b>No se pudo cargar el modelo.</b><br>' + escapar((err && err.message) || err) +
-            '<br><br><span style="color:var(--suave);font-size:12px">Si es .gltf con texturas externas, descargalo como .glb</span>';
+            '<br><br><span class="modelo-nota">Si es .gltf con texturas externas, descárgalo como .glb</span>';
         contenedor.appendChild(e);
         avisarListo2();
         return;
     }
     progreso.remove();
+    if (!esActual()) { renderer.dispose(); renderer.domElement.remove(); return; }
 
     // enmarcar: centrar y ajustar cámara
     const caja = new THREE.Box3().setFromObject(objeto);
@@ -129,9 +135,9 @@ export async function initModelo(estado, contenedor, esActual = () => true) {
     orbita.target.set(0, 0, 0);
     orbita.update();
 
-    // rejilla sutil al piso
-    const rejilla = new THREE.GridHelper(radio * 3.2, 12,
-        oscuro ? 0x4A3F36 : 0xD9CCBB, oscuro ? 0x352D27 : 0xE9DFD0);
+    // Rejilla técnica sutil al piso
+    const rejilla = new THREE.GridHelper(radio * 3.2, 16,
+        oscuro ? 0x3B424A : 0xB9BEB4, oscuro ? 0x23282E : 0xDDE1D8);
     rejilla.position.y = caja.min.y - centro.y;
     escena.add(rejilla);
 
@@ -142,7 +148,8 @@ export async function initModelo(estado, contenedor, esActual = () => true) {
         camara.aspect = w / h;
         camara.updateProjectionMatrix();
     };
-    new ResizeObserver(ajustar).observe(contenedor);
+    const observador = new ResizeObserver(ajustar);
+    observador.observe(contenedor);
     ajustar();
 
     let vivo = true;
@@ -152,7 +159,15 @@ export async function initModelo(estado, contenedor, esActual = () => true) {
         orbita.update();
         renderer.render(escena, camara);
     });
-    window.__parar3d = () => { vivo = false; renderer.setAnimationLoop(null); };
+    window.__parar3d = () => {
+        if (!vivo) return;
+        vivo = false;
+        renderer.setAnimationLoop(null);
+        observador.disconnect();
+        orbita.dispose();
+        try { renderer.dispose(); } catch { }
+        window.__anim3d = null;
+    };
 
     renderer.domElement.addEventListener('dblclick', () => {
         camara.position.set(radio * 1.15, radio * 0.75, radio * 1.45);
@@ -162,7 +177,7 @@ export async function initModelo(estado, contenedor, esActual = () => true) {
 
     const pista = document.createElement('div');
     pista.className = 'modelo-pista';
-    pista.textContent = 'Arrastra para girar - rueda para acercar - doble clic reinicia';
+    pista.textContent = 'Arrastra para girar · rueda para acercar · doble clic reinicia';
     contenedor.appendChild(pista);
 
     avisarListo2();

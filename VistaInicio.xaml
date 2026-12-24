@@ -1,68 +1,256 @@
 <Window x:Class="Vistia.VistaInicio"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Vistia" Width="590" Height="450" MinWidth="470" MinHeight="390"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="Vistia" Width="660" Height="580" MinWidth="580" MinHeight="540"
         Icon="/Assets/logo_vistia.png"
+        WindowStyle="None" AllowsTransparency="False" Background="#0D0E0F"
         ResizeMode="CanResize" WindowStartupLocation="CenterScreen"
-        WindowStyle="SingleBorderWindow" Background="#F7F1E7">
-    <Grid Margin="28,20,28,16">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
-        </Grid.RowDefinitions>
+        TextOptions.TextFormattingMode="Display" UseLayoutRounding="True" SnapsToDevicePixels="True">
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome ResizeBorderThickness="6" CaptionHeight="0"
+                            GlassFrameThickness="0" UseAeroCaptionButtons="False"/>
+    </shell:WindowChrome.WindowChrome>
+    <Window.Resources>
+        <SolidColorBrush x:Key="BotonFondo" Color="#1C1F23"/>
+        <SolidColorBrush x:Key="BotonTexto" Color="#F2F0EA"/>
+        <SolidColorBrush x:Key="BotonLinea" Color="#3D454E"/>
+        <SolidColorBrush x:Key="BotonHover" Color="#262A30"/>
+        <SolidColorBrush x:Key="BotonPresion" Color="#33383F"/>
+        <SolidColorBrush x:Key="Acento" Color="#FFC93C"/>
+        <SolidColorBrush x:Key="AcentoTexto" Color="#7A5600"/>
+        <SolidColorBrush x:Key="SobreAcento" Color="#2B241C"/>
 
-        <StackPanel Grid.Row="0" Orientation="Horizontal">
-            <Image Source="/Assets/logo_vistia.png" Width="56" Height="56" Stretch="Uniform"/>
-            <StackPanel Margin="14,2,0,0" VerticalAlignment="Center">
-                <TextBlock Text="Vistia" FontFamily="Georgia" FontSize="26" FontWeight="Bold"
-                           Foreground="#C05A32" HorizontalAlignment="Left"/>
-                <TextBlock Text="Vista previa instantánea con la barra espaciadora"
-                           Foreground="#6B6257" FontSize="12" Margin="0,4,0,0"/>
-            </StackPanel>
-        </StackPanel>
+        <Style x:Key="BotonVistia" TargetType="Button">
+            <Setter Property="Background" Value="{DynamicResource BotonFondo}"/>
+            <Setter Property="Foreground" Value="{DynamicResource BotonTexto}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BotonLinea}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="14,7"/>
+            <Setter Property="Margin" Value="0,0,8,0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="SnapsToDevicePixels" Value="True"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Fondo" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="999" Padding="{TemplateBinding Padding}" RenderTransformOrigin="0.5,0.5">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Background" Value="{DynamicResource BotonHover}"/>
+                                <Setter Property="BorderBrush" Value="{DynamicResource AcentoTexto}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter Property="Background" Value="{DynamicResource BotonPresion}"/>
+                                <Setter TargetName="Fondo" Property="RenderTransform">
+                                    <Setter.Value><ScaleTransform ScaleX="0.97" ScaleY="0.97"/></Setter.Value>
+                                </Setter>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter Property="BorderBrush" Value="{DynamicResource AcentoTexto}"/>
+                                <Setter Property="BorderThickness" Value="2"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.38"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
 
-        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,16,0,0">
-            <Ellipse x:Name="Punto" Width="12" Height="12" Fill="#3E7C4F" VerticalAlignment="Center"/>
-            <TextBlock x:Name="TEstado" Text="Servicio ACTIVO" FontSize="15" FontWeight="SemiBold"
-                       Foreground="#3E3A34" Margin="8,0,0,0" VerticalAlignment="Center"/>
-                <TextBlock x:Name="TVersion" Text="v1.0.7" FontSize="12" Foreground="#8A8175"
-                       Margin="14,0,0,0" VerticalAlignment="Center"/>
-        </StackPanel>
+        <Style x:Key="BotonPrimario" TargetType="Button">
+            <Setter Property="Background" Value="{DynamicResource Acento}"/>
+            <Setter Property="Foreground" Value="{DynamicResource SobreAcento}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource SobreAcento}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="18,8"/>
+            <Setter Property="Margin" Value="0,0,8,0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="SnapsToDevicePixels" Value="True"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Fondo" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="999" Padding="{TemplateBinding Padding}" RenderTransformOrigin="0.5,0.5">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Background" Value="{DynamicResource BotonHover}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource AcentoTexto}"/>
+                                <Setter Property="BorderBrush" Value="{DynamicResource AcentoTexto}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter Property="Background" Value="{DynamicResource BotonPresion}"/>
+                                <Setter TargetName="Fondo" Property="RenderTransform">
+                                    <Setter.Value><ScaleTransform ScaleX="0.97" ScaleY="0.97"/></Setter.Value>
+                                </Setter>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter Property="BorderBrush" Value="{DynamicResource SobreAcento}"/>
+                                <Setter Property="BorderThickness" Value="2"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
 
-        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" Margin="0,12,0,0">
-            <TextBlock TextWrapping="Wrap" Text="Selecciona un archivo en el Explorador y pulsa ESPACIO para verlo.
-Flechas navegan entre archivos · Enter abre · Esc cierra.
-Imágenes, MOV y más videos, PDF, Office, HTML renderizado + código, Info, ZIP, fuentes y 3D.
-Reproductor propio: progreso, volumen, velocidad, bucle, miniaturas y pantalla completa.
-Minecraft: MCPACK, MCADDON, MCWORLD, mods JAR y skins 2D/3D animadas.
-Ctrl+F fija la vista · Ctrl+I muestra información · Ctrl+Espacio o Espacio+V abre fuera de edición."
-                   Foreground="#4A443C" FontSize="12" LineHeight="19" Margin="0,0,0,4"/>
-        </ScrollViewer>
+        <Style x:Key="Tecla" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource BotonFondo}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BotonLinea}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="Padding" Value="6,2"/>
+            <Setter Property="Margin" Value="0,0,8,0"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+    </Window.Resources>
 
-        <StackPanel Grid.Row="4" Orientation="Horizontal" Margin="0,4,0,10">
-            <Button x:Name="BProbar" Content="Probar con un archivo…" Width="190" Height="34"
-                    FontSize="13" Background="#C05A32" Foreground="White" BorderThickness="0"
-                    Cursor="Hand" Click="ProbarClick"/>
-            <Button x:Name="BPausar" Content="Pausar" Width="110" Height="34" Margin="10,0,0,0"
-                    FontSize="13" Background="#E8DFD2" Foreground="#3E3A34" BorderThickness="0"
-                    Cursor="Hand" Click="PausarClick"/>
-            <Button x:Name="BReiniciar" Content="Reiniciar" Width="90" Height="34" Margin="10,0,0,0"
-                    FontSize="13" Background="#E8DFD2" Foreground="#3E3A34" BorderThickness="0"
-                    Cursor="Hand" Click="ReiniciarClick"/>
-            <Button x:Name="BSalir" Content="Salir" Width="90" Height="34" Margin="10,0,0,0"
-                    FontSize="13" Background="#E8DFD2" Foreground="#3E3A34" BorderThickness="0"
-                    Cursor="Hand" Click="SalirClick"/>
-        </StackPanel>
+    <Border x:Name="Marco" BorderThickness="1" BorderBrush="#3D454E" Background="#0D0E0F">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
 
-        <StackPanel Grid.Row="5">
-            <CheckBox x:Name="CAutoinicio" Content="Iniciar con Windows" FontSize="12"
-                      Foreground="#3E3A34" Checked="AutoinicioChange" Unchecked="AutoinicioChange"/>
-            <TextBlock Text="Powered by Cami-OS · cami4844" FontSize="11" Foreground="#8A8175"
-                       Margin="0,10,0,0"/>
-        </StackPanel>
-    </Grid>
+            <!-- Cabecera: franja dorada, logo y versión real -->
+            <Border x:Name="Cabecera" Grid.Row="0" Background="#15171A" BorderBrush="#2B3036" BorderThickness="0,0,0,1"
+                    MouseLeftButtonDown="Arrastrar" Cursor="SizeAll">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="5"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <Border x:Name="AcentoBarra" Grid.Column="0" Background="#FFC93C"/>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="18,16,12,16" VerticalAlignment="Center">
+                        <Image Source="/Assets/logo_vistia.png" Width="46" Height="46" Stretch="Uniform"/>
+                        <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom">
+                                <TextBlock x:Name="TTitulo" Text="Vistia" FontFamily="Segoe UI Variable Display, Segoe UI"
+                                           FontSize="25" FontWeight="Bold" Foreground="#F2F0EA"/>
+                                <Border x:Name="EtiquetaVersion" Background="#FFC93C" CornerRadius="999" Padding="9,2" Margin="10,0,0,4"
+                                        VerticalAlignment="Center">
+                                    <TextBlock x:Name="TVersion" Text="v1.3.0" FontFamily="Cascadia Mono, Consolas"
+                                               FontSize="12.5" FontWeight="Bold" Foreground="#2B241C"/>
+                                </Border>
+                            </StackPanel>
+                            <TextBlock x:Name="TSubtitulo" Text="Vista previa instantánea · Ctrl+Espacio o Espacio fuera de edición"
+                                       FontSize="12.5" Margin="0,3,0,0" Foreground="#9AA1AA"/>
+                        </StackPanel>
+                    </StackPanel>
+                    <Button Grid.Column="2" Content="Cerrar" Style="{StaticResource BotonVistia}" Margin="0,0,14,0" VerticalAlignment="Center"
+                            Click="CerrarInicio_Click" ToolTip="Cerrar esta ventana (Vistia sigue en la bandeja)"/>
+                </Grid>
+            </Border>
+
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="24,20,24,12">
+                    <!-- Estado del servicio -->
+                    <Border x:Name="TarjetaEstado" Background="#15171A" BorderBrush="#2B3036" BorderThickness="1"
+                            CornerRadius="14">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="4"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <Border x:Name="FranjaEstado" Grid.Column="0" Background="#76F75E"/>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="16,14,10,14" VerticalAlignment="Center">
+                                <Ellipse x:Name="Punto" Width="11" Height="11" Fill="#76F75E" VerticalAlignment="Center"/>
+                                <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
+                                    <TextBlock x:Name="TEstado" Text="Servicio activo" FontSize="15" FontWeight="SemiBold"
+                                               Foreground="#F2F0EA"/>
+                                    <TextBlock x:Name="TEstadoDetalle" Text="Pulsa Espacio sobre un archivo para verlo al instante"
+                                               FontSize="12.5" Foreground="#9AA1AA" Margin="0,2,0,0"/>
+                                </StackPanel>
+                            </StackPanel>
+                            <Button x:Name="BPausar" Grid.Column="2" Content="Pausar" Style="{StaticResource BotonVistia}"
+                                    Margin="0,0,14,0" VerticalAlignment="Center" Click="PausarClick"
+                                    ToolTip="Pausa o reanuda la activación con la barra espaciadora"/>
+                        </Grid>
+                    </Border>
+
+                    <!-- Atajos -->
+                    <TextBlock x:Name="TSeccionAtajos" Text="Atajos" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13"
+                               FontWeight="SemiBold" Foreground="{DynamicResource AcentoTexto}" Margin="0,24,0,10"/>
+
+                    <UniformGrid Columns="2" Margin="0,0,0,4">
+                        <Border Style="{StaticResource Tecla}" Margin="0,0,10,7" Padding="10,8" HorizontalAlignment="Stretch">
+                            <StackPanel>
+                                <TextBlock Text="Espacio" FontFamily="Cascadia Mono, Consolas" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource AcentoTexto}"/>
+                                <TextBlock x:Name="TA1" Text="Ver el archivo seleccionado en el Explorador" FontSize="12.5" Foreground="#9AA1AA" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Tecla}" Margin="0,0,0,7" Padding="10,8" HorizontalAlignment="Stretch">
+                            <StackPanel>
+                                <TextBlock Text="← / →" FontFamily="Cascadia Mono, Consolas" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource AcentoTexto}"/>
+                                <TextBlock x:Name="TA2" Text="Archivo anterior / siguiente de la carpeta" FontSize="12.5" Foreground="#9AA1AA" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Tecla}" Margin="0,0,10,7" Padding="10,8" HorizontalAlignment="Stretch">
+                            <StackPanel>
+                                <TextBlock Text="Alt + ← / →" FontFamily="Cascadia Mono, Consolas" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource AcentoTexto}"/>
+                                <TextBlock x:Name="TA3" Text="Historial de vistas (o botones laterales del ratón)" FontSize="12.5" Foreground="#9AA1AA" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Tecla}" Margin="0,0,0,7" Padding="10,8" HorizontalAlignment="Stretch">
+                            <StackPanel>
+                                <TextBlock Text="Enter" FontFamily="Cascadia Mono, Consolas" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource AcentoTexto}"/>
+                                <TextBlock x:Name="TA4" Text="Abrir con la aplicación predeterminada" FontSize="12.5" Foreground="#9AA1AA" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Tecla}" Margin="0,0,10,7" Padding="10,8" HorizontalAlignment="Stretch">
+                            <StackPanel>
+                                <TextBlock Text="Ctrl + F · Ctrl + I" FontFamily="Cascadia Mono, Consolas" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource AcentoTexto}"/>
+                                <TextBlock x:Name="TA5" Text="Fijar la vista encima · Información del archivo" FontSize="12.5" Foreground="#9AA1AA" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource Tecla}" Margin="0,0,0,7" Padding="10,8" HorizontalAlignment="Stretch">
+                            <StackPanel>
+                                <TextBlock Text="Esc" FontFamily="Cascadia Mono, Consolas" FontSize="12.5" FontWeight="Bold" Foreground="{DynamicResource AcentoTexto}"/>
+                                <TextBlock x:Name="TA6" Text="Cerrar la vista actual" FontSize="12.5" Foreground="#9AA1AA" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                            </StackPanel>
+                        </Border>
+                    </UniformGrid>
+
+                    <TextBlock x:Name="TFormatos"
+                               Text="Imágenes · MOV y más vídeos · PDF · Office · HTML estático aislado + código · ZIP · fuentes · 3D · Minecraft (MCPACK, MCADDON, MCWORLD, mods JAR y skins 2D/3D)."
+                               Foreground="#9AA1AA" FontSize="12.5" LineHeight="18" TextWrapping="Wrap" Margin="0,10,0,0"/>
+
+                    <!-- Acciones -->
+                    <StackPanel Orientation="Horizontal" Margin="0,20,0,0">
+                        <Button x:Name="BProbar" Content="Probar con un archivo…" Style="{StaticResource BotonPrimario}" Click="ProbarClick"/>
+                        <Button x:Name="BReiniciar" Content="Reiniciar" Style="{StaticResource BotonVistia}" Click="ReiniciarClick"/>
+                        <Button x:Name="BSalir" Content="Salir" Style="{StaticResource BotonVistia}" Click="SalirClick"/>
+                    </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- Pie -->
+            <Border x:Name="Pie" Grid.Row="2" Background="#15171A" BorderBrush="#2B3036" BorderThickness="0,1,0,0" Padding="24,12">
+                <DockPanel LastChildFill="False">
+                    <CheckBox x:Name="CAutoinicio" DockPanel.Dock="Left" Content="Iniciar con Windows" FontSize="12.5"
+                              Foreground="#D7D3CA" Checked="AutoinicioChange" Unchecked="AutoinicioChange"
+                              VerticalAlignment="Center"/>
+                    <TextBlock x:Name="TMarca" DockPanel.Dock="Right" Text="Powered by Cami-OS · @cami4844" FontSize="12"
+                               Foreground="#8B929A" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+                </DockPanel>
+            </Border>
+        </Grid>
+    </Border>
 </Window>

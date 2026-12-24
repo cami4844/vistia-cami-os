@@ -33,6 +33,8 @@ public sealed class ServidorAssets
     private readonly Dictionary<int, string> _rutaMiniatura = new();
     private volatile bool _listo;
     public bool VolverCarpeta { get; set; }
+    /// <summary>JSON de navegación (puedeAtras, puedeAdelante, migas) que el controlador publica.</summary>
+    public string NavJson { get; set; } = "";
 
     private static readonly Dictionary<string, string> Tipos = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -72,6 +74,7 @@ public sealed class ServidorAssets
     public void EstablecerArchivo(string ruta, ModoVista modo, string tema, bool autogiro)
     {
         int version;
+        string nav;
         var tarea = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         lock (_candado)
         {
@@ -84,6 +87,7 @@ public sealed class ServidorAssets
             _rutaMiniatura.Clear();
             _listo = false;
             version = ++_versionEstado;
+            nav = NavJson;
             _tareaJson = tarea.Task;
         }
         Task.Run(() =>
@@ -91,8 +95,9 @@ public sealed class ServidorAssets
             string json;
             try
             {
-                json = GenerarJson(ruta, modo, tema, autogiro);
+                json = GenerarJson(ruta, modo, tema, autogiro, version);
                 json = AgregarArchivoId(json, ruta);
+                json = InsertarCampoJson(json, "nav", nav);
             }
             catch (Exception ex)
             {
@@ -358,13 +363,26 @@ public sealed class ServidorAssets
         catch { return json; }
     }
 
+    /// <summary>Inserta un campo JSON (objeto ya serializado) antes de la llave final.</summary>
+    public static string InsertarCampoJson(string json, string campo, string valorJson)
+    {
+        if (string.IsNullOrEmpty(valorJson) || valorJson == "{}" || valorJson == "null") return json;
+        int cierre = json.LastIndexOf('}');
+        if (cierre < 0) return json;
+        return json.Substring(0, cierre) + ",\"" + campo + "\":" + valorJson + json.Substring(cierre);
+    }
+
     /// <summary>Publica un JSON construido por el controlador (zip interno y similares).</summary>
     public void EstablecerEstadoDirecto(string json)
     {
         lock (_candado)
         {
             _versionEstado++;
-            _jsonActual = AgregarArchivoId(json, _archivoActual);
+            _miniaturas.Clear();
+            _rutaMiniatura.Clear();
+            string completo = AgregarArchivoId(json, _archivoActual);
+            completo = InsertarCampoJson(completo, "nav", NavJson);
+            _jsonActual = completo;
             _tareaJson = Task.FromResult(_jsonActual);
             _listo = true;
         }
@@ -448,7 +466,9 @@ public sealed class ServidorAssets
                 return;
             }
             long longitud = parcial.Hasta - parcial.Desde + 1;
-            var fs = new FileStream(ruta, FileMode.Open, FileAccess.Read, FileShare.Read);
+            // Misma compartición que la respuesta 200: el visor no debe bloquear
+            // que el usuario borre o renombre el archivo mientras lo reproduce.
+            var fs = new FileStream(ruta, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             fs.Seek(parcial.Desde, SeekOrigin.Begin);
             cabeceras.Add(("Content-Range", $"bytes {parcial.Desde}-{parcial.Hasta}/{total}"));
             cabeceras.Add(("Content-Length", longitud.ToString()));
@@ -457,7 +477,7 @@ public sealed class ServidorAssets
         }
 
         cabeceras.Add(("Content-Length", total.ToString()));
-        var fs2 = new FileStream(ruta, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        var fs2 = new FileStream(ruta, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         e.Response = CrearRespuesta(e, fs2, tipo, 200, cabeceras);
     }
 
@@ -540,14 +560,13 @@ public sealed class ServidorAssets
 
     private byte[]? Miniatura(int idx)
     {
+        string ruta;
+        int version;
         lock (_candado)
         {
             if (_miniaturas.TryGetValue(idx, out var cache)) return cache;
-        }
-        string ruta;
-        lock (_candado)
-        {
             if (!_rutaMiniatura.TryGetValue(idx, out ruta!)) return null;
+            version = _versionEstado;
         }
         // BitmapImage exige hilo STA: el servidor corre en hilo de fondo, así que
         // la creación del PNG va en un hilo STA propio.
@@ -565,7 +584,11 @@ public sealed class ServidorAssets
         }
         if (resultado != null)
         {
-            lock (_candado) { _miniaturas[idx] = resultado; }
+            lock (_candado)
+            {
+                // Una miniatura lenta del archivo anterior no contamina la caché del nuevo.
+                if (version == _versionEstado) _miniaturas[idx] = resultado;
+            }
         }
         return resultado;
     }
@@ -590,10 +613,13 @@ public sealed class ServidorAssets
         catch { return null; }
     }
 
-    private string GenerarJson(string ruta, ModoVista modo, string tema, bool autogiro) =>
+    private string GenerarJson(string ruta, ModoVista modo, string tema, bool autogiro, int version) =>
         _generador.Generar(ruta, modo, tema, autogiro, VolverCarpeta, (indice, origen) =>
         {
-            lock (_candado) { _rutaMiniatura[indice] = origen; }
+            lock (_candado)
+            {
+                if (version == _versionEstado) _rutaMiniatura[indice] = origen;
+            }
         });
 
     public static string Categoria(string ext)

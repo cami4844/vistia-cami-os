@@ -1,5 +1,5 @@
 Package: vistia-cami-os
-Version: 1.2.7
+Version: 1.3.0
 Section: utils
 Priority: optional
 Architecture: amd64
@@ -10,4 +10,4 @@ Homepage: https://github.com/cami4844/vistia-cami-os
 Description: Visor universal local de archivos
  Vista previa local con interfaz Avalonia y NativeWebView.
  Incluye integración para Nemo y plantillas para otros gestores.
- Paquete Linux x64 autocontenido de Vistia 1.2.7.
+ Paquete Linux x64 autocontenido de Vistia 1.3.0.

@@ -6,7 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>vistia</AssemblyName>
     <RootNamespace>Vistia.Linux</RootNamespace>
-    <Version>1.2.7</Version>
+    <Version>1.3.0</Version>
     <Company>Cami-OS</Company>
     <Description>Vistia para Linux · Powered by Cami-OS</Description>
     <ApplicationIcon>..\icon.ico</ApplicationIcon>

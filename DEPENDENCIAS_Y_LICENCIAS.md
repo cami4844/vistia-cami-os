@@ -1,13 +1,13 @@
-# Vistia 1.2.7 — dependencias, procedencia y licencias
+# Vistia 1.3.0 — dependencias, procedencia y licencias
 
-Inventario actualizado el 2026-12-01. Las versiones NuGet se comprobaron con `dotnet list <proyecto> package --include-transitive`. Los textos de licencia y avisos se incluyen en `Assets/licenses` y viajan dentro de los paquetes Windows y Linux.
+Inventario actualizado el 2026-12-24. Las versiones NuGet se comprobaron con `dotnet list <proyecto> package --include-transitive`. Los textos de licencia y avisos se incluyen en `Assets/licenses` y viajan dentro de los paquetes Windows y Linux.
 
 ## 1. Plataforma y paquetes directos
 
 | Componente | Versión restaurada | Uso | Licencia / aviso incluido |
 |---|---:|---|---|
-| .NET SDK / runtime | SDK 10.0.404; runtime 10.0.15 | Compilación y ejecución | MIT; `licenses/dotnet/LICENSE.txt` y `ThirdPartyNotices.txt`. Windows requiere Desktop Runtime; el DEB incluye runtime autocontenido. |
-| Microsoft.Web.WebView2 | 1.0.4370.26 | Host Windows | `licenses/webview2/LICENSE.txt` y `NOTICE.txt`. El runtime Evergreen se instala por separado si falta. |
+| .NET SDK / runtime | SDK 10.0.404; runtime 10.0.15 | Compilación y ejecución | MIT; `licenses/dotnet/LICENSE.txt` y `ThirdPartyNotices.txt`. Windows incluye el runtime autocontenido en la publicación y el DEB también. |
+| Microsoft.Web.WebView2 | 1.0.4402.50 | Host Windows | `licenses/webview2/LICENSE.txt` y `NOTICE.txt`. El runtime Evergreen se instala por separado si falta. |
 | Magick.NET-Q16-x64 / Core | 15.1.1 | Imágenes Windows/Linux | Apache-2.0; `licenses/magicknet-upstream/LICENSE.txt` y `licenses/magicknet/Notice.txt`, este último con ImageMagick 7.1.2-36 y avisos de delegados. |
 | Microsoft.Data.Sqlite(.Core) | 11.0.0 | SQLite | MIT; `licenses/sqlite`. |
 | SQLite | 3.53.4 transitivo | Motor de base de datos | Dominio público; texto incluido. |
@@ -42,6 +42,7 @@ Avisos incluidos:
 | Lodash | Bundle sin versión impresa | MIT; `licenses/lodash/LICENSE.txt`. |
 | Underscore, base indicada por Lodash | Segundo aviso incluido | MIT; `licenses/underscore/LICENSE.txt`. |
 | Marked | 18.2.0 | MIT; `licenses/marked/LICENSE.txt`. |
+| DOMPurify | 3.2.6 | Apache-2.0 o MPL-2.0, a elección; `licenses/dompurify/LICENSE.txt`, copia del LICENSE de la etiqueta 3.2.6. |
 | docx-preview | Bundle sin versión impresa | Apache-2.0; `licenses/docx-preview/LICENSE.txt`. |
 | pptx-preview | 1.0.7 | ISC confirmado en `package.json` del tarball npm oficial; `licenses/pptx-preview/LICENSE.txt`. Autor declarado: `微信：_hit757_`. |
 | SheetJS | 0.18.5 | Apache-2.0 confirmado en npm; `licenses/sheetjs/LICENSE.txt`. |
@@ -64,4 +65,4 @@ La ausencia de una versión impresa en algunos bundles se declara sin inventarla
 
 El inventario de licencias necesario para esta entrega quedó incorporado a los paquetes. No se modificó código de terceros ni se sustituyeron recursos. Las dependencias externas del sistema conservan sus propios gestores y avisos.
 
-**Vistia 1.2.7 es una release solicitada expresamente por Cami. La validación funcional/visual no se sustituye por esta revisión documental; los casos pendientes están en `CASOS_VISTIA.md`.**
+**Vistia 1.3.0 es una release solicitada expresamente por Cami. La validación funcional/visual no se sustituye por esta revisión documental; los casos pendientes están en `CASOS_VISTIA.md`.**

@@ -1,6 +1,6 @@
-# Vistia 1.2.7 para Linux — implementación y guía de validación
+# Vistia 1.3.0 para Linux — implementación y guía de validación
 
-Fecha: 2026-12-01. Objetivo de esta primera versión Linux: **Linux Mint Cinnamon/Nemo**, conservando Windows intacto. Release autorizada por Cami; la compatibilidad real por distribución queda sujeta a validación.
+Fecha: 2026-12-24. Objetivo: **Linux Mint Cinnamon/Nemo**, conservando Windows intacto. La compatibilidad real por distribución queda sujeta a validación. En 1.3.0 el host Linux suma historial atrás/adelante, migas, navegación de ZIP interno, estado compartido con el visor y la interfaz Asfalto/Lienzo; `linux-x64` compila sin errores ni advertencias y el DEB se regenera. La ejecución real en Linux sigue pendiente de Cami.
 
 ## 1. Qué está implementado
 
@@ -27,7 +27,7 @@ Fecha: 2026-12-01. Objetivo de esta primera versión Linux: **Linux Mint Cinnamo
 
 ## 3. Instalación gráfica prevista en Linux Mint
 
-1. Copiar `vistia-cami-os_1.2.7_amd64.deb` al equipo Mint de prueba.
+1. Copiar `vistia-cami-os_1.3.0_amd64.deb` al equipo Mint de prueba.
 2. Abrir el archivo con el instalador de paquetes de Mint, revisar el aviso de paquete local sin firma de código y pulsar **Instalar paquete**. El gestor debe resolver WebKitGTK, FFmpeg, Ghostscript y demás dependencias.
 3. Abrir **Vistia** desde el menú de aplicaciones. También se puede elegir un archivo en Nemo → clic derecho → **Vista previa con Vistia**.
 4. Para probar varios archivos, seleccionarlos en Nemo y usar la misma acción. Los botones Anterior/Siguiente deben recorrer esa selección.

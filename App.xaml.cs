@@ -23,6 +23,9 @@ public partial class App : Application
     private System.Windows.Forms.ToolStripMenuItem? _ultimaItem;
     private System.Windows.Forms.ToolStripMenuItem? _autoinicioItem;
     private System.Windows.Forms.ToolStripMenuItem? _temaItem;
+    private System.Windows.Forms.ToolStripMenuItem? _temaAutoItem;
+    private System.Windows.Forms.ToolStripMenuItem? _temaClaroItem;
+    private System.Windows.Forms.ToolStripMenuItem? _temaOscuroItem;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -119,24 +122,25 @@ public partial class App : Application
         _controlador = new VistaController(_config, servidor);
         ServidorAssets.Registrar("NUCLEO objetos listos");
 
-        if (!_modoQa)
+        // En modo QA (--preview) no hay bandeja ni gancho; VISTIA_QA_GANCHO=1
+        // instala solo el gancho para probar Espacio / Espacio+V con teclado real.
+        bool ganchoQa = _modoQa && Environment.GetEnvironmentVariable("VISTIA_QA_GANCHO") == "1";
+        if (!_modoQa || ganchoQa)
         {
             _gancho = new KeyboardHook(ServidorAssets.Registrar) { Activo = !_config.pausado };
             _gancho.SpacePressed += (hwnd, clase) => _ = _controlador.EspacioAsync(hwnd, clase);
             _gancho.SpaceVPressed += async (hwnd, clase) =>
             {
-                bool contextoArchivos = EntradaTeclado.EsAperturaArchivosValida(hwnd);
-                ServidorAssets.Registrar("ESPACIO+V clase=" + clase + " visible=" + _controlador.Visible + " archivos=" + contextoArchivos);
-                if (_controlador.Visible) _controlador.TeclaEnVista(0x20, combinacionEspacioV: true);
-                else if (!await _controlador.EspacioAsync(hwnd, clase))
+                // El gancho solo publica este evento desde el Explorador o un
+                // diálogo de archivos. Aquí se abre la selección sin alternar ni
+                // cerrar una vista existente; en cualquier otro contexto se ignora.
+                if (EntradaTeclado.EsVistaPropia(hwnd) || !EntradaTeclado.EsAperturaArchivosValida(hwnd))
                 {
-                    if (contextoArchivos)
-                    {
-                        ServidorAssets.Registrar("ESPACIO+V sin seleccion; no se abre una ruta anterior");
-                    }
-                    else if (!string.IsNullOrEmpty(_controlador.RutaActual)) _controlador.AbrirRutaDirecta(_controlador.RutaActual);
-                    else MostrarInicio();
+                    ServidorAssets.Registrar("ESPACIO+V ignorado clase=" + clase);
+                    return;
                 }
+                ServidorAssets.Registrar("ESPACIO+V archivos clase=" + clase + " visible=" + _controlador.Visible);
+                await _controlador.EspacioAsync(hwnd, clase, alternarSiVisible: false);
             };
             _gancho.PreviewKeyPressed += (vk, _, _) => _controlador.TeclaEnVista(vk);
             _gancho.CtrlSpacePressed += () =>
@@ -145,8 +149,11 @@ public partial class App : Application
                 else if (!string.IsNullOrEmpty(_controlador.RutaActual)) _controlador.AbrirRutaDirecta(_controlador.RutaActual);
                 else MostrarInicio();
             };
-            CrearBandeja();
-            if (_config.autoinicio) AsegurarAutoinicio(true);
+            if (!_modoQa)
+            {
+                CrearBandeja();
+                if (_config.autoinicio) AsegurarAutoinicio(true);
+            }
             ServidorAssets.Registrar("NUCLEO gancho y bandeja listos");
         }
 
@@ -172,7 +179,9 @@ public partial class App : Application
         catch { _bandeja.Icon = System.Drawing.SystemIcons.Application; }
 
         var menu = new MenuVistia();
-        var titulo = new System.Windows.Forms.ToolStripMenuItem("Vistia 1.2.7 · Cami-OS") { Enabled = false };
+        var v = typeof(App).Assembly.GetName().Version;
+        string ver = v == null ? "1.3.0" : $"{v.Major}.{v.Minor}.{v.Build}";
+        var titulo = new System.Windows.Forms.ToolStripMenuItem($"Vistia {ver} · Cami-OS") { Enabled = false };
         titulo.Font = new System.Drawing.Font(menu.Font, System.Drawing.FontStyle.Bold);
         var abrir = new System.Windows.Forms.ToolStripMenuItem("Ventana de inicio");
         abrir.Click += (_, _) => MostrarInicio();
@@ -184,8 +193,19 @@ public partial class App : Application
         _fijarItem.Click += (_, _) => _controlador?.AlternarFijado();
         _pausaItem = new System.Windows.Forms.ToolStripMenuItem("Pausar activación") { CheckOnClick = true };
         _pausaItem.Click += (_, _) => EstablecerPausa(_pausaItem.Checked);
+        
+        // Submenú Tema con opciones específicas
         _temaItem = new System.Windows.Forms.ToolStripMenuItem("Tema");
-        _temaItem.Click += (_, _) => _controlador?.AlternarTema();
+        _temaAutoItem = new System.Windows.Forms.ToolStripMenuItem("Automático");
+        _temaAutoItem.Click += (_, _) => _controlador?.EstablecerTema("auto");
+        _temaClaroItem = new System.Windows.Forms.ToolStripMenuItem("Claro");
+        _temaClaroItem.Click += (_, _) => _controlador?.EstablecerTema("claro");
+        _temaOscuroItem = new System.Windows.Forms.ToolStripMenuItem("Oscuro");
+        _temaOscuroItem.Click += (_, _) => _controlador?.EstablecerTema("oscuro");
+        _temaItem.DropDownItems.Add(_temaAutoItem);
+        _temaItem.DropDownItems.Add(_temaClaroItem);
+        _temaItem.DropDownItems.Add(_temaOscuroItem);
+        
         _autoinicioItem = new System.Windows.Forms.ToolStripMenuItem("Iniciar con Windows") { CheckOnClick = true };
         _autoinicioItem.Click += (_, _) => EstablecerAutoinicio(_autoinicioItem.Checked);
         var registro = new System.Windows.Forms.ToolStripMenuItem("Abrir registro de diagnóstico");
@@ -230,6 +250,9 @@ public partial class App : Application
         if (_ultimaItem != null) _ultimaItem.Enabled = !string.IsNullOrEmpty(_controlador?.RutaActual);
         if (_autoinicioItem != null) _autoinicioItem.Checked = _config.autoinicio;
         if (_temaItem != null) _temaItem.Text = "Tema: " + (_config.tema == "auto" ? "automático (" + _config.TemaEfectivo + ")" : _config.tema);
+        if (_temaAutoItem != null) _temaAutoItem.Checked = _config.tema == "auto";
+        if (_temaClaroItem != null) _temaClaroItem.Checked = _config.tema == "claro";
+        if (_temaOscuroItem != null) _temaOscuroItem.Checked = _config.tema == "oscuro";
     }
 
     /// <summary>Ventana de inicio: estado del servicio + probar un archivo sin el Explorador.</summary>

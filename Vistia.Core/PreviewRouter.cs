@@ -259,13 +259,13 @@ public static class PreviewRouter
 
     public static string NivelTexto(NivelCompatibilidad nivel) => nivel switch
     {
-        NivelCompatibilidad.PrevisualizacionCompleta => "PREVISUALIZACIÓN COMPLETA",
-        NivelCompatibilidad.PrevisualizacionParcial => "PREVISUALIZACIÓN PARCIAL",
-        NivelCompatibilidad.Metadatos => "METADATOS",
-        NivelCompatibilidad.ExplorarContenedor => "EXPLORAR CONTENEDOR",
-        NivelCompatibilidad.Texto => "TEXTO",
-        NivelCompatibilidad.AperturaExterna => "APERTURA EXTERNA",
-        _ => "NO COMPATIBLE"
+        NivelCompatibilidad.PrevisualizacionCompleta => "Previsualización completa",
+        NivelCompatibilidad.PrevisualizacionParcial => "Previsualización parcial",
+        NivelCompatibilidad.Metadatos => "Metadatos",
+        NivelCompatibilidad.ExplorarContenedor => "Explorar contenedor",
+        NivelCompatibilidad.Texto => "Texto",
+        NivelCompatibilidad.AperturaExterna => "Apertura externa",
+        _ => "No compatible"
     };
 
     public static string NivelClave(NivelCompatibilidad nivel) => nivel switch

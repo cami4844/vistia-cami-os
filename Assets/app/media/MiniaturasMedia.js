@@ -22,17 +22,24 @@ export class MiniaturasMedia {
     }
 
     mostrar(proporcion) {
-        const segundos = Math.max(0, proporcion) * this.duracion;
+        if (this.cancelado) return;
+        const duracion = Number.isFinite(this.duracion) ? this.duracion : 0;
+        const segundos = Math.max(0, proporcion) * duracion;
         this.tiempo.textContent = this.formatear(segundos);
         this.contenedor.hidden = false;
         if (!this.datos) return;
         const d = this.datos;
-        const indice = Math.min(d.total - 1, Math.max(0, Math.floor(segundos / d.intervalo)));
-        const columna = indice % d.columnas;
-        const fila = Math.floor(indice / d.columnas);
+        const total = Number(d.total) || 0;
+        const columnas = Math.max(1, Number(d.columnas) || 1);
+        const filas = Math.max(1, Number(d.filas) || 1);
+        const intervalo = Number(d.intervalo) || 0;
+        if (!d.url || total < 1 || intervalo <= 0) return;
+        const indice = Math.min(total - 1, Math.max(0, Math.floor(segundos / intervalo)));
+        const columna = indice % columnas;
+        const fila = Math.floor(indice / columnas);
         this.contenedor.style.backgroundImage = 'url("' + d.url + '")';
-        this.contenedor.style.backgroundSize = (d.columnas * 100) + '% ' + (d.filas * 100) + '%';
-        this.contenedor.style.backgroundPosition = (columna / Math.max(1, d.columnas - 1) * 100) + '% ' + (fila / Math.max(1, d.filas - 1) * 100) + '%';
+        this.contenedor.style.backgroundSize = (columnas * 100) + '% ' + (filas * 100) + '%';
+        this.contenedor.style.backgroundPosition = (columna / Math.max(1, columnas - 1) * 100) + '% ' + (fila / Math.max(1, filas - 1) * 100) + '%';
     }
 
     formatear(segundos) {

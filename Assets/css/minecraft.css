@@ -1,35 +1,111 @@
-.mc-panel { flex: 0 0 auto; max-height: 58%; overflow: auto; border-bottom: 1px solid var(--linea); background: var(--papel2); }
-.mc-cabecera { display: flex; gap: 14px; padding: 14px 16px 10px; align-items: center; }
-.mc-icono { flex: 0 0 58px; width: 58px; height: 58px; }
-.mc-icono img { width: 58px; height: 58px; object-fit: contain; image-rendering: pixelated; }
-.mc-identidad h2 { margin: 0; font: 700 20px Georgia, serif; color: var(--tinta); overflow-wrap: anywhere; }
-.mc-descripcion { margin: 4px 0; color: var(--suave); font-size: 12px; line-height: 1.4; }
-.mc-datos-cortos { color: var(--terracota); font-size: 11.5px; }
-.mc-tabs { display: flex; gap: 4px; padding: 0 14px 8px; flex-wrap: wrap; }
-.mc-tabs button { border: 1px solid var(--linea); background: var(--papel); color: var(--tinta); padding: 5px 11px; border-radius: 5px; cursor: pointer; font: inherit; font-size: 12px; }
-.mc-tabs button.activa { color: var(--sobre-acento); background: var(--acento); border-color: var(--acento); }
-.mc-resumen { padding: 0 16px 12px; }
-.mc-campo { display: grid; grid-template-columns: 130px 1fr; gap: 12px; padding: 5px 0; border-bottom: 1px solid color-mix(in srgb, var(--linea) 55%, transparent); font-size: 12px; }
-.mc-campo strong { color: var(--suave); font-weight: 600; }
+/* Vistia 1.3 · Minecraft y skins (Asfalto / Lienzo)
+   Panel tonal plano, radios por rol, sin sombras duras ni micro-etiquetas. */
+.mc-panel {
+  flex: 0 0 auto; max-height: 58%; overflow: auto;
+  border-bottom: 1px solid var(--linea);
+  background: var(--superficie);
+}
+.mc-cabecera { display: flex; gap: 14px; padding: 16px 16px 10px; align-items: center; }
+.mc-icono {
+  flex: 0 0 60px; width: 60px; height: 60px; display: grid; place-items: center;
+  border: 1px solid var(--linea); border-radius: var(--radio-campo);
+  background: var(--superficie2);
+}
+.mc-icono img { width: 54px; height: 54px; object-fit: contain; image-rendering: pixelated; }
+.mc-identidad { min-width: 0; }
+.mc-identidad h2 {
+  margin: 0;
+  font: 650 20px/1.2 var(--fuente-display);
+  color: var(--tinta); overflow-wrap: anywhere; letter-spacing: -.02em;
+}
+.mc-descripcion { margin: 4px 0; color: var(--suave); font-size: 13px; line-height: 1.5; }
+.mc-datos-cortos {
+  display: inline-block; margin-top: 4px; padding: 3px 9px;
+  border: 1px solid color-mix(in srgb, var(--exito) 40%, transparent);
+  border-radius: var(--radio-pildora); color: var(--exito);
+  font-family: var(--fuente-mono); font-size: 12px; font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.mc-tabs { display: flex; gap: 6px; padding: 0 16px 10px; flex-wrap: wrap; }
+.mc-tabs button {
+  border: 1px solid var(--linea); background: transparent; color: var(--suave);
+  padding: 6px 13px; border-radius: var(--radio-pildora); cursor: pointer;
+  font: 500 13px/1.2 var(--fuente-ui);
+  transition: background-color var(--motion-fast, 150ms) var(--ease-out, cubic-bezier(.22, 1, .36, 1)),
+              border-color var(--motion-fast, 150ms) var(--ease-out, cubic-bezier(.22, 1, .36, 1)),
+              color var(--motion-fast, 150ms) var(--ease-out, cubic-bezier(.22, 1, .36, 1)),
+              transform 105ms var(--ease-out, cubic-bezier(.22, 1, .36, 1));
+}
+.mc-tabs button:active { transform: scale(.97); }
+.mc-tabs button.activa { color: var(--sobre-acento); background: var(--acento); border-color: transparent; font-weight: 600; }
+.mc-resumen { padding: 0 16px 16px; }
+.mc-campo {
+  display: grid; grid-template-columns: 130px 1fr; gap: 12px;
+  padding: 8px 0; border-bottom: 1px solid var(--linea); font-size: 13px;
+}
+.mc-campo:last-child { border-bottom: 0; }
+.mc-campo strong { color: var(--suave); font-weight: 500; }
 .mc-campo span { overflow-wrap: anywhere; }
-.mc-galeria { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 10px; padding: 0 14px 14px; }
-.mc-textura { min-width: 0; padding: 7px; border: 1px solid var(--linea); border-radius: 6px; background: var(--papel); text-align: center; }
-.mc-textura img { display: block; width: 100%; height: 88px; object-fit: contain; image-rendering: pixelated; background: repeating-conic-gradient(#d8d0c6 0 25%, #f2ebe1 0 50%) 0 0 / 16px 16px; }
-.mc-textura span { display: block; margin: 5px 0; font-size: 10.5px; overflow-wrap: anywhere; }
-.mc-textura button, .skin-controles button { border: 1px solid var(--linea); background: var(--papel2); color: var(--tinta); border-radius: 4px; padding: 4px 7px; cursor: pointer; font: inherit; font-size: 11px; }
-.mc-textura button:hover, .skin-controles button:hover { border-color: var(--acento); }
-.mc-json { max-height: 240px; overflow: auto; margin: 0 14px 14px; padding: 10px; background: var(--papel); border: 1px solid var(--linea); font: 11px/1.45 Consolas, monospace; white-space: pre-wrap; }
-.mc-vacio { color: var(--suave); font-size: 12px; }
-.skin-visor { width: 100%; height: 100%; display: flex; flex-direction: column; background: var(--papel); color: var(--tinta); }
-.skin-controles { flex: 0 0 auto; display: flex; gap: 5px; flex-wrap: wrap; padding: 8px 10px; border-bottom: 1px solid var(--linea); background: var(--papel2); }
-.skin-controles button.activo { background: var(--acento); border-color: var(--acento); color: var(--sobre-acento); }
+.mc-galeria { display: grid; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 12px; padding: 0 16px 16px; }
+.mc-textura {
+  min-width: 0; padding: 8px; border: 1px solid var(--linea);
+  border-radius: var(--radio-campo); background: var(--fondo); text-align: center;
+}
+.mc-textura img {
+  display: block; width: 100%; height: 90px; object-fit: contain; image-rendering: pixelated;
+  border: 1px solid var(--linea); border-radius: 6px;
+  background: repeating-conic-gradient(var(--superficie2) 0 25%, var(--superficie) 0 50%) 0 0 / 16px 16px;
+}
+.mc-textura span { display: block; margin: 7px 0; font-size: 12px; overflow-wrap: anywhere; font-family: var(--fuente-mono); }
+.mc-textura button, .skin-controles button {
+  border: 1px solid var(--linea); background: transparent; color: var(--tinta);
+  border-radius: var(--radio-pildora); padding: 5px 11px; cursor: pointer;
+  font: 500 12.5px/1.2 var(--fuente-ui); white-space: nowrap;
+  transition: background-color var(--motion-fast, 150ms) var(--ease-out, cubic-bezier(.22, 1, .36, 1)),
+              border-color var(--motion-fast, 150ms) var(--ease-out, cubic-bezier(.22, 1, .36, 1)),
+              color var(--motion-fast, 150ms) var(--ease-out, cubic-bezier(.22, 1, .36, 1)),
+              transform 105ms var(--ease-out, cubic-bezier(.22, 1, .36, 1));
+}
+.mc-textura button:active, .skin-controles button:active { transform: scale(.97); }
+.mc-json {
+  max-height: 240px; overflow: auto; margin: 0 16px 16px; padding: 12px 14px;
+  background: var(--fondo); border: 1px solid var(--linea); border-left: 3px solid var(--info);
+  border-radius: var(--radio-campo); color: var(--info);
+  font: 12px/1.55 var(--fuente-mono); white-space: pre-wrap;
+}
+.mc-vacio { color: var(--suave); font-size: 13px; grid-column: 1 / -1; }
+
+.skin-visor { width: 100%; height: 100%; display: flex; flex-direction: column; background: var(--fondo); color: var(--tinta); }
+.skin-controles {
+  flex: 0 0 auto; display: flex; gap: 6px; flex-wrap: wrap; padding: 9px 12px;
+  border-bottom: 1px solid var(--linea); background: var(--superficie);
+}
+.skin-controles button.activo { background: var(--acento); border-color: transparent; color: var(--sobre-acento); font-weight: 600; }
 .skin-lienzo { flex: 1; min-height: 0; position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden; }
-.skin-lienzo img { max-width: 92%; max-height: 92%; image-rendering: pixelated; background: repeating-conic-gradient(#d8d0c6 0 25%, #f2ebe1 0 50%) 0 0 / 22px 22px; }
+.skin-lienzo img {
+  max-width: 92%; max-height: 92%; image-rendering: pixelated;
+  background: repeating-conic-gradient(var(--superficie2) 0 25%, var(--superficie) 0 50%) 0 0 / 22px 22px;
+  border: 1px solid var(--linea); border-radius: var(--radio-campo);
+  box-shadow: 0 10px 22px -16px rgba(0, 0, 0, .12);
+}
 .skin-lienzo img.skin-plano { width: min(75%, 512px); max-height: 88%; object-fit: contain; }
 .skin-lienzo canvas { display: block; }
 .skin-lienzo canvas.skin-3d { width: 100%; height: 100%; outline: none; }
-.skin-estado { position: absolute; left: 12px; bottom: 10px; color: var(--suave); font-size: 11px; pointer-events: none; }
+.skin-estado {
+  position: absolute; left: 12px; bottom: 12px;
+  padding: 5px 12px; background: var(--superficie); border: 1px solid var(--linea);
+  border-radius: var(--radio-pildora); color: var(--suave); font-size: 12px; pointer-events: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .mc-tabs button:hover:not(.activa), .mc-textura button:hover, .skin-controles button:hover:not(.activo) {
+    background: var(--hover); border-color: var(--linea-fuerte); color: var(--tinta);
+  }
+}
 @media (max-width: 640px) {
   .mc-campo { grid-template-columns: 100px 1fr; }
-  .mc-galeria { grid-template-columns: repeat(auto-fill, minmax(105px, 1fr)); }
+  .mc-galeria { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mc-panel *, .skin-visor * { transition-duration: .12s !important; }
 }

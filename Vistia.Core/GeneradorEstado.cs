@@ -23,7 +23,10 @@ public sealed class GeneradorEstado
             int cierre = json.LastIndexOf('}');
             if (cierre < 0) return json;
             long tamaño = File.Exists(ruta) ? new FileInfo(ruta).Length : 0;
-            string extra = ",\"tam\":" + tamaño +
+            // La carpeta ya emite su propio volverCarpeta; el resto de modos lo
+            // hereda cuando se abren desde el explorador de carpetas de Vistia.
+            string volver = volverCarpeta && modo != ModoVista.Carpeta ? ",\"volverCarpeta\":true" : "";
+            string extra = volver + ",\"tam\":" + tamaño +
                 ",\"nivel\":" + JsonEncoderEscape.Escape(PreviewRouter.NivelClave(deteccion.Nivel)) +
                 ",\"nivelTexto\":" + JsonEncoderEscape.Escape(PreviewRouter.NivelTexto(deteccion.Nivel)) +
                 ",\"formatoDetectado\":" + JsonEncoderEscape.Escape(deteccion.Formato) +
@@ -142,7 +145,8 @@ public sealed class GeneradorEstado
                 {
                     numero++;
                     string xml;
-                    using (var sr = new StreamReader(entrada.Open(), Encoding.UTF8)) xml = sr.ReadToEnd();
+                    using (var flujo = entrada.Open())
+                    using (var lector = new StreamReader(LeerLimitado(flujo, 2 * 1024 * 1024), Encoding.UTF8)) xml = lector.ReadToEnd();
                     var texto = string.Join(' ', Regex.Matches(xml, "<a:t>(.*?)</a:t>", RegexOptions.Singleline)
                         .Cast<Match>().Select(m => m.Groups[1].Value)).Trim();
                     if (texto.Length == 0) texto = "(lámina vacía)";
@@ -169,8 +173,10 @@ public sealed class GeneradorEstado
             using var zip = ZipFile.OpenRead(ruta);
             var entrada = zip.GetEntry(entradaRequerida);
             if (entrada == null) return parrafos;
-            using var sr = new StreamReader(entrada.Open(), Encoding.UTF8);
-            string xml = sr.ReadToEnd();
+            if (entrada.Length > 32 * 1024 * 1024) return parrafos;
+            string xml;
+            using (var flujo = entrada.Open())
+            using (var sr = new StreamReader(LeerLimitado(flujo, 8 * 1024 * 1024), Encoding.UTF8)) xml = sr.ReadToEnd();
             foreach (Match m in Regex.Matches(xml, "<" + elementoParrafo + "[ >].*?</" + elementoParrafo + ">", RegexOptions.Singleline))
             {
                 var sb = new StringBuilder();
@@ -182,6 +188,23 @@ public sealed class GeneradorEstado
         }
         catch (Exception ex) { Registro.Escribir("OPENXML JSON " + ex.Message); }
         return parrafos;
+    }
+
+    /// <summary>Copia como máximo maxBytes reales, sin confiar en el tamaño declarado del ZIP.</summary>
+    private static MemoryStream LeerLimitado(Stream origen, int maxBytes)
+    {
+        var memoria = new MemoryStream();
+        var buffer = new byte[81920];
+        int restante = maxBytes;
+        while (restante > 0)
+        {
+            int leido = origen.Read(buffer, 0, Math.Min(buffer.Length, restante));
+            if (leido <= 0) break;
+            memoria.Write(buffer, 0, leido);
+            restante -= leido;
+        }
+        memoria.Position = 0;
+        return memoria;
     }
 
     private static int NumeroLamina(string ruta)

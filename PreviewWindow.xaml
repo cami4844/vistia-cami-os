@@ -4,54 +4,70 @@
         xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         Title="Vistia" Icon="/Assets/logo_vistia.png"
-        WindowStyle="None" AllowsTransparency="False" Background="#F7F1E7"
+        WindowStyle="None" AllowsTransparency="False" Background="#F3F4F1"
         ResizeMode="CanResize" ShowInTaskbar="True" ShowActivated="True"
-        MinWidth="480" MinHeight="340" Width="960" Height="640" Topmost="False">
+        MinWidth="520" MinHeight="340" Width="980" Height="660" Topmost="False"
+        TextOptions.TextFormattingMode="Display" UseLayoutRounding="True"
+        SnapsToDevicePixels="True">
     <shell:WindowChrome.WindowChrome>
-        <shell:WindowChrome ResizeBorderThickness="6" CaptionHeight="12"
+        <shell:WindowChrome ResizeBorderThickness="6" CaptionHeight="0"
                             GlassFrameThickness="0" UseAeroCaptionButtons="False"/>
     </shell:WindowChrome.WindowChrome>
     <Window.Resources>
-        <SolidColorBrush x:Key="BotonFondo" Color="#EFE6D8"/>
+        <SolidColorBrush x:Key="BotonFondo" Color="#FFFFFF"/>
         <SolidColorBrush x:Key="BotonTexto" Color="#2B241C"/>
-        <SolidColorBrush x:Key="BotonLinea" Color="#C9BBA6"/>
-        <SolidColorBrush x:Key="MenuFondo" Color="#F7F1E7"/>
+        <SolidColorBrush x:Key="BotonLinea" Color="#D3D7CE"/>
+        <SolidColorBrush x:Key="BotonHover" Color="#EEF0EA"/>
+        <SolidColorBrush x:Key="BotonPresion" Color="#E2E5DD"/>
+        <SolidColorBrush x:Key="Acento" Color="#FFC93C"/>
+        <SolidColorBrush x:Key="AcentoTexto" Color="#7A5600"/>
+        <SolidColorBrush x:Key="SobreAcento" Color="#2B241C"/>
+        <SolidColorBrush x:Key="MenuFondo" Color="#FFFFFF"/>
+        <SolidColorBrush x:Key="MenuLinea" Color="#BFC5BA"/>
+        <SolidColorBrush x:Key="PrimarioFondo" Color="#2B241C"/>
+        <SolidColorBrush x:Key="PrimarioTexto" Color="#FAF8F2"/>
+        <SolidColorBrush x:Key="PrimarioHover" Color="#43382C"/>
+        <SolidColorBrush x:Key="PrimarioPresion" Color="#1F1A14"/>
+        <SolidColorBrush x:Key="FocoPrimario" Color="#FFC93C"/>
+
+        <!-- Botón secundario: píldora, borde 1 px, foco visible, sin cristal. -->
         <Style x:Key="BotonVistia" TargetType="Button">
             <Setter Property="Background" Value="{DynamicResource BotonFondo}"/>
             <Setter Property="Foreground" Value="{DynamicResource BotonTexto}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource BotonLinea}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="11,5"/>
+            <Setter Property="Padding" Value="13,6"/>
             <Setter Property="Margin" Value="0,0,6,0"/>
             <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI"/>
+            <Setter Property="FontSize" Value="12.5"/>
             <Setter Property="SnapsToDevicePixels" Value="True"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="Fondo" Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="7" Padding="{TemplateBinding Padding}">
+                                CornerRadius="999" Padding="{TemplateBinding Padding}" RenderTransformOrigin="0.5,0.5">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter Property="Background" Value="#FFF0B3"/>
-                                <Setter Property="BorderBrush" Value="#FFC93C"/>
-                                <Setter Property="Foreground" Value="#2B241C"/>
+                                <Setter Property="Background" Value="{DynamicResource BotonHover}"/>
+                                <Setter Property="BorderBrush" Value="{DynamicResource AcentoTexto}"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
-                                <Setter Property="Background" Value="#FFC93C"/>
-                                <Setter Property="Foreground" Value="#2B241C"/>
+                                <Setter Property="Background" Value="{DynamicResource BotonPresion}"/>
                                 <Setter TargetName="Fondo" Property="RenderTransform">
-                                    <Setter.Value><TranslateTransform Y="1"/></Setter.Value>
+                                    <Setter.Value><ScaleTransform ScaleX="0.97" ScaleY="0.97"/></Setter.Value>
                                 </Setter>
                             </Trigger>
-                            <Trigger Property="IsFocused" Value="True">
-                                <Setter Property="BorderBrush" Value="#FFC93C"/>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter Property="BorderBrush" Value="{DynamicResource AcentoTexto}"/>
+                                <Setter Property="BorderThickness" Value="2"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
-                                <Setter Property="Opacity" Value="0.45"/>
+                                <Setter Property="Opacity" Value="0.38"/>
                                 <Setter Property="Cursor" Value="Arrow"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -59,98 +75,365 @@
                 </Setter.Value>
             </Setter>
         </Style>
-        <Style x:Key="BotonPrimario" TargetType="Button" BasedOn="{StaticResource BotonVistia}">
-            <Setter Property="Background" Value="#2B241C"/>
-            <Setter Property="Foreground" Value="#F7F1E7"/>
-            <Setter Property="BorderBrush" Value="#2B241C"/>
-            <Setter Property="FontWeight" Value="SemiBold"/>
+
+        <!-- Botón de historial: circular, glifo de flecha. -->
+        <Style x:Key="BotonNav" TargetType="Button" BasedOn="{StaticResource BotonVistia}">
+            <Setter Property="Width" Value="30"/>
+            <Setter Property="Height" Value="30"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Margin" Value="0,0,4,0"/>
+            <Setter Property="FontFamily" Value="Segoe UI Symbol"/>
+            <Setter Property="FontSize" Value="15"/>
         </Style>
+
+        <!-- Botón primario: acción principal (Abrir externo). -->
+        <Style x:Key="BotonPrimario" TargetType="Button">
+            <Setter Property="Background" Value="{DynamicResource PrimarioFondo}"/>
+            <Setter Property="Foreground" Value="{DynamicResource PrimarioTexto}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource PrimarioFondo}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="15,6"/>
+            <Setter Property="Margin" Value="0,0,6,0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="SnapsToDevicePixels" Value="True"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Fondo" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="999" Padding="{TemplateBinding Padding}" RenderTransformOrigin="0.5,0.5">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Background" Value="{DynamicResource PrimarioHover}"/>
+                                <Setter Property="BorderBrush" Value="{DynamicResource PrimarioHover}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter Property="Background" Value="{DynamicResource PrimarioPresion}"/>
+                                <Setter TargetName="Fondo" Property="RenderTransform">
+                                    <Setter.Value><ScaleTransform ScaleX="0.97" ScaleY="0.97"/></Setter.Value>
+                                </Setter>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter Property="BorderBrush" Value="{DynamicResource FocoPrimario}"/>
+                                <Setter Property="BorderThickness" Value="2"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.38"/>
+                                <Setter Property="Cursor" Value="Arrow"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Botón de la barra de menús superior -->
+        <Style x:Key="BotonMenu" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{DynamicResource BotonTexto}"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="10,5"/>
+            <Setter Property="Margin" Value="0,0,2,0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="SnapsToDevicePixels" Value="True"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Fondo" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="8" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Background" Value="{DynamicResource BotonHover}"/>
+                                <Setter Property="BorderBrush" Value="{DynamicResource BotonLinea}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter Property="Background" Value="{DynamicResource BotonPresion}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter Property="BorderBrush" Value="{DynamicResource AcentoTexto}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Menús planos, borde 1 px, dorado al resaltar, atajos a la derecha -->
         <Style TargetType="ContextMenu">
             <Setter Property="Background" Value="{DynamicResource MenuFondo}"/>
-            <Setter Property="BorderBrush" Value="#C05A32"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource MenuLinea}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="5"/>
-            <Setter Property="HasDropShadow" Value="True"/>
+            <Setter Property="HasDropShadow" Value="False"/>
+            <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ContextMenu">
+                        <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}">
+                            <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
         <Style TargetType="MenuItem">
             <Setter Property="Foreground" Value="{DynamicResource BotonTexto}"/>
-            <Setter Property="Padding" Value="9,6"/>
+            <Setter Property="Padding" Value="10,7"/>
             <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="MenuItem">
+                        <Border x:Name="Fondo" Background="Transparent" CornerRadius="6" Padding="{TemplateBinding Padding}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="Marca" Grid.Column="0" Text="&#x2713;" Visibility="Collapsed"
+                                           Foreground="{DynamicResource AcentoTexto}" FontWeight="Bold" Margin="0,0,8,0"
+                                           VerticalAlignment="Center"/>
+                                <ContentPresenter Grid.Column="1" ContentSource="Header" VerticalAlignment="Center"
+                                                  RecognizesAccessKey="True"/>
+                                <TextBlock x:Name="Atajo" Grid.Column="2" Text="{TemplateBinding InputGestureText}"
+                                           Foreground="{DynamicResource BotonTexto}" Opacity="0.55" FontSize="12"
+                                           FontFamily="Cascadia Mono, Consolas" Margin="24,0,0,0" VerticalAlignment="Center"/>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Marca" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="Fondo" Property="Background" Value="{DynamicResource Acento}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource SobreAcento}"/>
+                                <Setter TargetName="Atajo" Property="Foreground" Value="{DynamicResource SobreAcento}"/>
+                                <Setter TargetName="Atajo" Property="Opacity" Value="0.8"/>
+                                <Setter TargetName="Marca" Property="Foreground" Value="{DynamicResource SobreAcento}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.38"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="Separator">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Separator">
+                        <Border Height="1" Background="{DynamicResource MenuLinea}" Margin="4,5"/>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
     </Window.Resources>
     <Grid>
-        <Border x:Name="Marco" BorderThickness="1" BorderBrush="#C05A32">
+        <Border x:Name="Marco" BorderThickness="1" BorderBrush="#D3D7CE">
             <Grid>
                 <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
-                <Grid x:Name="Zona" Grid.Row="0" ClipToBounds="True">
+                <!-- Barra de menús: Archivo, Navegar, Ver, Imagen y Ayuda -->
+                <Border x:Name="BarraMenu" Grid.Row="0" Background="{DynamicResource MenuFondo}"
+                        BorderBrush="{DynamicResource MenuLinea}" BorderThickness="0,1,0,1"
+                        MouseLeftButtonDown="Barra_Arrastrar">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="8,4,0,4" VerticalAlignment="Center">
+                            <Button x:Name="BMArchivo" Content="Archivo" Style="{StaticResource BotonMenu}" Click="AbrirMenu_Click">
+                                <Button.ContextMenu>
+                                    <ContextMenu x:Name="CMArchivo" Placement="Bottom">
+                                        <MenuItem Header="Abrir con la app predeterminada" InputGestureText="Enter" Click="Abrir_Click"/>
+                                        <MenuItem Header="Abrir en Visual Studio Code" Click="AbrirEditor_Click"/>
+                                        <MenuItem Header="Ver en la carpeta" Click="AbrirCarpeta_Click"/>
+                                        <Separator/>
+                                        <MenuItem Header="Información del archivo" InputGestureText="Ctrl+I" Click="Info_Click"/>
+                                        <MenuItem x:Name="MFijar" Header="Fijar vista" InputGestureText="Ctrl+F" Click="Fijar_Click"/>
+                                        <Separator/>
+                                        <MenuItem Header="Cerrar vista" InputGestureText="Espacio / Esc" Click="Cerrar_Click"/>
+                                    </ContextMenu>
+                                </Button.ContextMenu>
+                            </Button>
+                            <Button x:Name="BMNavegar" Content="Navegar" Style="{StaticResource BotonMenu}" Click="AbrirMenu_Click">
+                                <Button.ContextMenu>
+                                    <ContextMenu x:Name="CMNavegar" Placement="Bottom">
+                                        <MenuItem x:Name="MNAtras" Header="Atrás" InputGestureText="Alt+←" Click="Atras_Click"/>
+                                        <MenuItem x:Name="MNDelante" Header="Adelante" InputGestureText="Alt+→" Click="Adelante_Click"/>
+                                        <MenuItem x:Name="MNSubir" Header="Subir de carpeta" Click="Subir_Click"/>
+                                        <Separator/>
+                                        <MenuItem Header="Archivo anterior" InputGestureText="←" Click="Anterior_Click"/>
+                                        <MenuItem Header="Archivo siguiente" InputGestureText="→" Click="Siguiente_Click"/>
+                                    </ContextMenu>
+                                </Button.ContextMenu>
+                            </Button>
+                            <Button x:Name="BMVer" Content="Ver" Style="{StaticResource BotonMenu}" Click="AbrirMenu_Click">
+                                <Button.ContextMenu>
+                                    <ContextMenu x:Name="CMVer" Placement="Bottom">
+                                        <MenuItem x:Name="MVTema" Header="Cambiar tema" Click="Tema_Click"/>
+                                        <MenuItem x:Name="MVTemaAuto" Header="Tema automático" IsCheckable="True" Click="TemaAuto_Click"/>
+                                        <MenuItem x:Name="MVTemaClaro" Header="Tema claro" IsCheckable="True" Click="TemaClaro_Click"/>
+                                        <MenuItem x:Name="MVTemaOscuro" Header="Tema oscuro" IsCheckable="True" Click="TemaOscuro_Click"/>
+                                        <Separator x:Name="SepVerCodigo" Visibility="Collapsed"/>
+                                        <MenuItem x:Name="MVCodigo" Header="Ver código" Click="Codigo_Click" Visibility="Collapsed"/>
+                                        <MenuItem x:Name="MVDividir" Header="Dividir página y código" Click="Dividir_Click" Visibility="Collapsed"/>
+                                        <Separator x:Name="SepVerFin"/>
+                                        <MenuItem Header="Pantalla completa" InputGestureText="F11" Click="PantallaCompleta_Click"/>
+                                        <Separator/>
+                                        <MenuItem Header="Acercar" InputGestureText="Ctrl+rueda +" Click="ZoomMas_Click"/>
+                                        <MenuItem Header="Alejar" InputGestureText="Ctrl+rueda −" Click="ZoomMenos_Click"/>
+                                        <MenuItem Header="Restablecer zoom" Click="ZoomReset_Click"/>
+                                    </ContextMenu>
+                                </Button.ContextMenu>
+                            </Button>
+                            <Button x:Name="BMImagen" Content="Imagen" Style="{StaticResource BotonMenu}" Click="AbrirMenu_Click" Visibility="Collapsed">
+                                <Button.ContextMenu>
+                                    <ContextMenu x:Name="CMImagen" Placement="Bottom">
+                                        <MenuItem Header="Girar 90° a la izquierda" Click="RotarIzquierda_Click"/>
+                                        <MenuItem Header="Girar 90° a la derecha" Click="RotarDerecha_Click"/>
+                                        <Separator/>
+                                        <MenuItem x:Name="MReflejoH" Header="Reflejar horizontal" IsCheckable="True" Click="ReflejarHorizontal_Click"/>
+                                        <MenuItem x:Name="MReflejoV" Header="Reflejar vertical" IsCheckable="True" Click="ReflejarVertical_Click"/>
+                                        <Separator/>
+                                        <MenuItem x:Name="MRestablecerImagen" Header="Restablecer imagen" Click="RestablecerImagen_Click"/>
+                                        <Separator x:Name="SepImagenMinecraft" Visibility="Collapsed"/>
+                                        <MenuItem x:Name="MMinecraft" Header="Ver como skin de Minecraft" Click="Minecraft_Click" Visibility="Collapsed"/>
+                                    </ContextMenu>
+                                </Button.ContextMenu>
+                            </Button>
+                            <Button x:Name="BMAyuda" Content="Ayuda" Style="{StaticResource BotonMenu}" Click="AbrirMenu_Click">
+                                <Button.ContextMenu>
+                                    <ContextMenu x:Name="CMAyuda" Placement="Bottom">
+                                        <MenuItem Header="Atajos de teclado" Click="Atajos_Click"/>
+                                        <MenuItem Header="Acerca de Vistia" Click="AcercaDe_Click"/>
+                                        <Separator/>
+                                        <MenuItem Header="Abrir registro de diagnóstico" Click="VerRegistro_Click"/>
+                                        <MenuItem Header="Abrir carpeta de configuración" Click="AbrirCarpetaConfig_Click"/>
+                                    </ContextMenu>
+                                </Button.ContextMenu>
+                            </Button>
+                        </StackPanel>
+                        <TextBlock x:Name="TMarcaMenu" Grid.Column="2" Text="Powered by Cami-OS" FontFamily="Segoe UI Variable Text, Segoe UI"
+                                   FontSize="12" Margin="0,0,16,0" VerticalAlignment="Center"/>
+                    </Grid>
+                </Border>
+
+                <Grid x:Name="Zona" Grid.Row="1" ClipToBounds="True">
                     <Image x:Name="Img" Stretch="Uniform" Margin="14" Visibility="Collapsed"
                            RenderOptions.BitmapScalingMode="HighQuality"/>
                     <wv2:WebView2 x:Name="Web" Visibility="Collapsed"
                                   HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
                     <TextBlock x:Name="Cargando" Text="Cargando vista..." HorizontalAlignment="Center"
                                VerticalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
+                               FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13.5"
                                Margin="28" Visibility="Hidden"/>
                 </Grid>
 
-                <Border x:Name="Barra" Grid.Row="1" Padding="13,8,11,9"
+                <Border x:Name="Barra" Grid.Row="2" BorderThickness="0,1,0,0"
+                        BorderBrush="#D3D7CE" Background="#FAFBF8"
                         MouseLeftButtonDown="Barra_Arrastrar" Cursor="SizeAll">
                     <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
-                        </Grid.RowDefinitions>
-                        <DockPanel Grid.Row="0" Margin="0,0,0,7">
-                            <TextBlock x:Name="TPos" DockPanel.Dock="Right" FontSize="11" VerticalAlignment="Center" Margin="12,0,0,0"/>
-                            <StackPanel Orientation="Vertical" VerticalAlignment="Center">
-                                <TextBlock x:Name="TNombre" FontFamily="Georgia" FontSize="14" FontWeight="Bold"
-                                           TextTrimming="CharacterEllipsis"/>
-                                <TextBlock x:Name="TMeta" FontSize="11" Margin="0,2,0,0"
-                                           TextTrimming="CharacterEllipsis"/>
-                            </StackPanel>
-                        </DockPanel>
-                        <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right">
-                            <Button x:Name="BFijar" Content="Fijar" Style="{StaticResource BotonVistia}"
-                                    ToolTip="Ctrl+F · Mantiene esta vista encima y bloquea el cierre hasta desfijar"
-                                    Click="Fijar_Click"/>
-                            <Button x:Name="BInfo" Content="Información" Style="{StaticResource BotonVistia}"
-                                    ToolTip="Ctrl+I · Ruta, tamaño, fechas y metadatos" Click="Info_Click"/>
-                            <Button x:Name="BImagen" Content="Imagen" Style="{StaticResource BotonVistia}"
-                                    Visibility="Collapsed" ToolTip="Rotar, reflejar o restablecer sin modificar el original"
-                                    Click="MenuImagen_Click">
-                                <Button.ContextMenu>
-                                    <ContextMenu Placement="Bottom">
-                                        <MenuItem Header="Girar 90° a la izquierda" Click="RotarIzquierda_Click"/>
-                                        <MenuItem Header="Girar 90° a la derecha" Click="RotarDerecha_Click"/>
-                                        <Separator/>
-                                        <MenuItem x:Name="MIReflejoH" Header="Reflejar horizontal" IsCheckable="True" Click="ReflejarHorizontal_Click"/>
-                                        <MenuItem x:Name="MIReflejoV" Header="Reflejar vertical" IsCheckable="True" Click="ReflejarVertical_Click"/>
-                                        <Separator/>
-                                        <MenuItem x:Name="MIRestablecer" Header="Restablecer imagen" Click="RestablecerImagen_Click"/>
-                                    </ContextMenu>
-                                </Button.ContextMenu>
-                            </Button>
-                            <Button x:Name="BVista" Content="Vista" Style="{StaticResource BotonVistia}"
-                                    ToolTip="Presentación, código y tema" Click="MenuVista_Click">
-                                <Button.ContextMenu>
-                                    <ContextMenu Placement="Bottom">
-                                        <MenuItem x:Name="BCodigo" Header="Código" Visibility="Collapsed" Click="Codigo_Click"/>
-                                        <MenuItem x:Name="BDividir" Header="Dividir" Visibility="Collapsed" Click="Dividir_Click"/>
-                                        <MenuItem x:Name="BMinecraft" Header="Ver como skin de Minecraft" Visibility="Collapsed" Click="Minecraft_Click"/>
-                                        <Separator/>
-                                        <MenuItem x:Name="BTema" Header="Tema" Click="Tema_Click"/>
-                                        <MenuItem Header="Pantalla completa" Click="PantallaCompleta_Click"/>
-                                    </ContextMenu>
-                                </Button.ContextMenu>
-                            </Button>
-                            <Button x:Name="BAbrir" Content="Abrir externo" Style="{StaticResource BotonPrimario}"
-                                    ToolTip="Abrir con la aplicación predeterminada" Click="Abrir_Click"/>
-                            <Button x:Name="BCerrar" Content="Cerrar" Style="{StaticResource BotonVistia}"
-                                    Margin="0" Click="Cerrar_Click"/>
-                        </StackPanel>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="4"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Border x:Name="AcentoBarra" Grid.Column="0" Background="#FFC93C"/>
+                        <Grid Grid.Column="1" Margin="12,8,12,10">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+
+                            <!-- Identidad del archivo + posición en la carpeta -->
+                            <DockPanel Grid.Row="0" Margin="0,0,0,8" LastChildFill="True">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                                    <TextBlock x:Name="TPos" FontFamily="Cascadia Mono, Consolas" FontSize="12" VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <StackPanel Orientation="Vertical" VerticalAlignment="Center">
+                                    <TextBlock x:Name="TNombre" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="15.5" FontWeight="SemiBold"
+                                               TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock x:Name="TMeta" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="12" Margin="0,2,0,0"
+                                               TextTrimming="CharacterEllipsis"/>
+                                </StackPanel>
+                            </DockPanel>
+
+                            <!-- Historial a la izquierda; acciones a la derecha (se envuelven si la ventana es estrecha) -->
+                            <Grid Grid.Row="1">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button x:Name="BAtras" Content="&#x2190;" Style="{StaticResource BotonNav}"
+                                            ToolTip="Atrás (Alt+← o botón lateral del ratón)" Click="Atras_Click"/>
+                                    <Button x:Name="BAdelante" Content="&#x2192;" Style="{StaticResource BotonNav}"
+                                            ToolTip="Adelante (Alt+→ o botón lateral del ratón)" Click="Adelante_Click"/>
+                                </StackPanel>
+                                <WrapPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                    <Button x:Name="BFijar" Content="Fijar" Style="{StaticResource BotonVistia}"
+                                            ToolTip="Ctrl+F · Mantiene esta vista encima y bloquea el cierre hasta desfijar"
+                                            Click="Fijar_Click"/>
+                                    <Button x:Name="BInfo" Content="Información" Style="{StaticResource BotonVistia}"
+                                            ToolTip="Ctrl+I · Ruta, tamaño, fechas y metadatos" Click="Info_Click"/>
+                                    <Button x:Name="BImagen" Content="Imagen" Style="{StaticResource BotonVistia}"
+                                            Visibility="Collapsed" ToolTip="Rotar, reflejar o restablecer sin modificar el original"
+                                            Click="MenuImagen_Click">
+                                        <Button.ContextMenu>
+                                            <ContextMenu Placement="Top">
+                                                <MenuItem Header="Girar 90° a la izquierda" Click="RotarIzquierda_Click"/>
+                                                <MenuItem Header="Girar 90° a la derecha" Click="RotarDerecha_Click"/>
+                                                <Separator/>
+                                                <MenuItem x:Name="MIReflejoH" Header="Reflejar horizontal" IsCheckable="True" Click="ReflejarHorizontal_Click"/>
+                                                <MenuItem x:Name="MIReflejoV" Header="Reflejar vertical" IsCheckable="True" Click="ReflejarVertical_Click"/>
+                                                <Separator/>
+                                                <MenuItem x:Name="MIRestablecer" Header="Restablecer imagen" Click="RestablecerImagen_Click"/>
+                                            </ContextMenu>
+                                        </Button.ContextMenu>
+                                    </Button>
+                                    <Button x:Name="BVista" Content="Vista" Style="{StaticResource BotonVistia}"
+                                            ToolTip="Código, vista dividida, tema y pantalla completa" Click="MenuVista_Click">
+                                        <Button.ContextMenu>
+                                            <ContextMenu Placement="Top">
+                                                <MenuItem x:Name="BCodigo" Header="Código" Visibility="Collapsed" Click="Codigo_Click"/>
+                                                <MenuItem x:Name="BDividir" Header="Dividir" Visibility="Collapsed" Click="Dividir_Click"/>
+                                                <MenuItem x:Name="BMinecraft" Header="Ver como skin de Minecraft" Visibility="Collapsed" Click="Minecraft_Click"/>
+                                                <Separator x:Name="SepVistaInferior" Visibility="Collapsed"/>
+                                                <MenuItem x:Name="BTema" Header="Tema" Click="Tema_Click"/>
+                                                <MenuItem Header="Pantalla completa" InputGestureText="F11" Click="PantallaCompleta_Click"/>
+                                            </ContextMenu>
+                                        </Button.ContextMenu>
+                                    </Button>
+                                    <Button x:Name="BAbrir" Content="Abrir externo" Style="{StaticResource BotonPrimario}"
+                                            ToolTip="Abrir con la aplicación predeterminada (Enter)" Click="Abrir_Click"/>
+                                    <Button x:Name="BCerrar" Content="Cerrar" Style="{StaticResource BotonVistia}"
+                                            Margin="0" ToolTip="Cerrar la vista (Espacio o Esc)" Click="Cerrar_Click"/>
+                                </WrapPanel>
+                            </Grid>
+                        </Grid>
                     </Grid>
                 </Border>
             </Grid>

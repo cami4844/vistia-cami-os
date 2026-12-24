@@ -1,72 +1,95 @@
-# Vistia 1.2.7
+# Vistia 1.3.0
 
-**Vistia · Powered by Cami-OS** — visor universal local para Windows y primer paquete Linux x64.
+**Vistia · Powered by Cami-OS** — visor universal local para Windows y paquete Linux x64. Windows pasa a publicarse autocontenido y estrena el rediseño Asfalto/Lienzo y el teclado completo del visor.
 
 ## Descargas
 
-- **Windows recomendado:** `Vistia-1.2.7-Setup.exe`. Instalación por usuario, accesos directos y descarga de .NET 10 Desktop Runtime/WebView2 solo si faltan.
-- **Windows portable:** `Vistia-1.2.7-win-x64.zip`.
-- **Linux x64:** `vistia-cami-os_1.2.7_amd64.deb`, autocontenido, con WebKitGTK, FFmpeg y Ghostscript como dependencias del sistema.
-- **Hashes:** `SHASUMS256.txt`.
+- **Windows recomendado:** `Vistia-1.3.0-Setup.exe`. Instalación por usuario, accesos directos y comprobación de WebView2; solo descarga Microsoft Edge WebView2 Runtime si falta. No pide instalar .NET.
+- **Windows portable:** `Vistia-1.3.0-win-x64.zip`. Carpeta `Vistia-1.3.0-win-x64` con `Vistia.exe`, DLL nativas, `runtimes\`, `Assets\` y `LEEME_VISTIA.md`.
+- **Linux x64:** `vistia-cami-os_1.3.0_amd64.deb`. Runtime .NET incluido, integración Nemo y dependencias del sistema (WebKitGTK, FFmpeg, Ghostscript).
+- **Hashes:** `SHA256SUMS.txt`.
 
 ## Novedades
 
-### Multiplataforma
+### Windows autocontenido
 
-- Nuevo núcleo `Vistia.Core` compartido por Windows y Linux.
-- Nueva aplicación Linux con Avalonia 12.2.1 y NativeWebView 12.1.2.
-- Servidor local limitado a 127.0.0.1, instancia única por socket Unix y apertura múltiple.
-- Integración para Nemo; plantillas para Nautilus, Dolphin y Thunar.
-- Windows conserva Espacio, doble espacio, Espacio+V, Ctrl+Espacio, Shell/UIA, bandeja y WebView2.
+- `Vistia.Windows` se publica con `SelfContained=true` y `PublishSingleFile=true` para `win-x64`: el runtime .NET 10 x64 viaja dentro de `Vistia.exe`; las DLL nativas (Magick.NET, SQLite, WebView2Loader, WPF) y `Assets\` acompañan al ejecutable.
+- WebView2 fijado a **1.0.4402.50**. El Setup dejó de descargar .NET Desktop Runtime: solo comprueba o instala WebView2.
+- `Vistia.exe` con versión de archivo **1.3.0.0**, producto Vistia y compañía Cami-OS.
 
-### Formatos
+### Interfaz Asfalto / Lienzo
 
-- Detección modular por extensión y firma binaria, con niveles honestos de compatibilidad.
-- AVIF, HEIC/HEIF, CR3, audio MP4 y QuickTime diferenciados dentro de contenedores `ftyp`.
-- Firmas JXL, imágenes, fuentes, contenedores, SQLite, 3D y binarios ampliadas.
-- Nuevos contenedores 7Z, RAR, TAR, GZ, BZ2, XZ, ZST y LZ4 mediante SharpCompress 1.0.0.
-- Catálogo completo en `FORMATOS_COMPATIBLES.md`.
+- Paleta de la aplicación: dorado `#FFC93C`, tinta `#2B241C`, verde `#76F75E`, cian `#94F0F6`, naranja `#FF762B`, Asfalto `#0D0E0F` y Lienzo `#F3F4F1`.
+- Hojas `tintero.css`, `media.css` y `minecraft.css` reescritas: superficies planas, radios por rol (píldora en acciones, 12 en tarjetas, 4–8 en UI densa), un acento racionado por pantalla, sombras con alfa máximo 0.12 y nada de mayúsculas decorativas.
+- Movimiento con curvas `cubic-bezier(0.22,1,0.36,1)` y Material `(0.2,0,0,1)`; solo `transform`, `opacity` y `clip-path`; hover bajo `@media (hover:hover) and (pointer:fine)`; `prefers-reduced-motion` real (≤150 ms); sin `ease-in` ni `transition: all`.
+- Contraste: todos los tokens CSS de ambos temas llegan a 4.5:1 o más. En WPF se añaden `AcentoTexto`, `FocoPrimario` e `InfoAcentoTexto` (`#7A5600` en claro, `#FFC93C` en oscuro) para texto, bordes y foco, con contraste ≥5.2:1 en claro y ≥7.3:1 en oscuro y foco visible de 2 px.
+- `VistaInicio`, `VentanaInfo`, `PreviewWindow` y el menú de bandeja revisados: etiquetas en sentence case, atajos legibles, submenú **Tema** (Automático, Claro, Oscuro) en la bandeja y radio de menú de 8 px.
+- Iconos SVG propios en los botones de navegación del visor (atrás, adelante, subir) y tamaños de fuente de 12 px o más.
 
-### Seguridad
+### Navegación
 
-- Lectura interna sin extraer a disco: máximo 64 MB por entrada y ratio de descompresión máximo 200:1.
-- Bloqueo de rutas absolutas, unidades Windows, segmentos `..` y otras entradas inseguras.
-- Límite de 1.500 filas visibles y 10.000 entradas examinadas, con recorte declarado.
-- HTML local estático: JavaScript, formularios y red desactivados mediante sandbox y CSP.
-- Enlaces externos solo mediante una acción explícita.
-- SQLite continúa en ReadOnly/query_only; los originales no se modifican.
+- Historial único atrás/adelante compartido por botones laterales, `Alt+←/→`, botones laterales del ratón (X1/X2) y migas clicables.
+- Subir de carpeta desde el botón lateral y la cabecera; volver a la carpeta de origen o al ZIP interno desde las vistas de código, Markdown, ZIP, carpetas y demás modos.
+- Las migas muestran la ruta de navegación actual y se desplazan dentro de la cabecera cuando la ventana es estrecha.
+- `GeneradorEstado` emite `volverCarpeta` en los modos que se abren desde el explorador de carpetas de Vistia, no solo en el modo Carpeta.
 
-### Interfaz
+### Teclado y búsqueda
 
-- Identidad papel/tinta/terracota con acento `#FFC93C` y secundario `#2B241C`.
-- Botones con hover, presionado, deshabilitado y foco; menús agrupados y animaciones con reducción de movimiento.
-- Rotación ±90°, reflejo horizontal/vertical y restauración de imágenes sin tocar el original.
-- Tema automático/claro/oscuro e insignia visible del nivel de compatibilidad.
+- El foco vuelve a la WebView al recibir `listo`; las teclas dejan de perderse entre el host y el visor. `vista.js` incorpora guardas para edición, campos de texto, reproductor y controles interactivos.
+- Atajos del visor: `←/→` archivo anterior/siguiente, `Alt+←/→` historial, `Enter`, `Ctrl+F` fijar o buscar en código, `Ctrl+I` información, `Ctrl + + / − / 0` zoom, `F11` pantalla completa, `Escape` cerrar.
+- Búsqueda en código: foco automático en el campo, contador de coincidencias, línea resaltada, `Enter` para la siguiente, `Escape` que primero sale del campo y luego cierra, opciones **Ajustar líneas** y **Copiar** con confirmación «Copiado».
+- El reproductor recibe las teclas de reproducción y búsqueda sin cambiar de archivo (`window.__mediaTecla`).
+- `Espacio+V` solo abre selecciones desde el Explorador o diálogos de archivos: no alterna ni cierra una vista visible, dentro de la vista es inerte y fuera de contexto se ignora. Los campos de texto, IME y modificadores conservan su comportamiento.
+
+### Formatos y visores
+
+- **Markdown:** columna de lectura de 33 rem centrada con márgenes por elemento (párrafos, títulos, preformateados y tablas), sin desbordamiento horizontal en ventana de 560 px. El HTML del Markdown se sanea con **DOMPurify 3.2.6** incluido localmente.
+- **Minecraft:** nueva vista de skin con canvas propio: Plano, Caminar, Girar, Segunda capa y modelo Slim/Classic; «Volver a imagen» regresa a la vista nativa.
+- **DOCX/PPTX y paquetes Minecraft:** lectura con tope real de bytes (2 MB por lámina, 8 MB por documento, 4 MB para `level.dat`), sin fiarse del tamaño declarado en el ZIP; `iconIndex` de Minecraft pasa a ser el índice entero dentro del ZIP.
+- **Multimedia y miniaturas:** los archivos se abren con `FileShare.ReadWrite | Delete` para no bloquear que el usuario los borre o renombre; una miniatura lenta del archivo anterior ya no contamina la caché del nuevo.
+- Se conservan todos los formatos anteriores: imágenes, video, audio, PDF, Office, HTML estático, código, 3D, comprimidos, fuentes y SQLite en solo lectura.
+
+### Seguridad y privacidad
+
+- El puente del visor pasa a `Assets/app/arranque.js`, archivo propio que evita `'unsafe-inline'` en scripts.
+- La CSP de `viewer.html` mantiene el hash SHA-256 del importmap y `style-src 'self' 'unsafe-inline'`.
+- Enlaces externos solo mediante acción explícita; HTML local sin scripts, formularios ni red.
+- Lecturas de contenedores con límites reales de bytes, sin extraer a disco.
+
+### Linux x64
+
+- `Vistia.Linux` suma historial atrás/adelante, migas, navegación de ZIP interno, estado de reproducción y la interfaz Asfalto/Lienzo compartida.
+- `linux-x64` compila y publica con 0 errores y 0 advertencias; el DEB se regenera con `construir_deb.py`.
+- La ejecución real en Linux Mint u otra distribución **no se ha probado** en esta ronda; queda pendiente de validación en un equipo Linux.
 
 ## Correcciones
 
-- PLY usa correctamente índices base cero y tamaños reales de propiedades.
-- OBJ resuelve índices negativos relativos.
-- STL/OBJ/PLY tienen límites de tamaño y triángulos para evitar reservas excesivas.
-- Windows y Linux comparten el mismo generador de estado, evitando comportamientos divergentes.
-- Las imágenes nativas Linux usan el visor web compartido.
-- La navegación Linux utiliza el origen loopback real para CSP, recursos y mensajes.
-- El empaquetador DEB fija permisos Unix correctos incluso al construir desde Windows.
+- La vuelta a carpeta no se heredaba en modos distintos de Carpeta (código, ZIP, Markdown, etcétera); ahora aparece «Volver a la carpeta» y funciona en todos.
+- El foco y las teclas entre WebView2 y el host se perdían al cambiar de vista o al abrir un reproductor; resuelto con el reenvío de teclas y las guardas por contexto.
+- El texto de niveles de compatibilidad y las etiquetas de atajos pasan a sentence case.
+- La columna Markdown tenía anchos distintos entre títulos, párrafos, tablas y bloques de código; ahora comparten el mismo ancho y centro.
+- Las miniaturas del archivo anterior podían guardarse en la caché del archivo nuevo si tardaban en generarse; ahora se descartan.
+- El lector de paquetes Minecraft usaba una ruta de archivo como `iconIndex`; ahora emite el índice entero correcto.
+- Las lecturas de DOCX y PPTX no tenían tope efectivo frente a tamaños declarados falsamente; ahora copian como máximo los bytes permitidos.
+- El contraste de hover y foco en tema claro de WPF era insuficiente sobre fondos claros; corregido con los recursos de acento de texto.
 
 ## Verificación técnica
 
-- Windows Release: 0 errores y 0 advertencias.
-- Linux linux-x64 Release: 0 errores y 0 advertencias.
-- JavaScript propio validado con `node --check`.
-- DEB verificado: estructura ar/control/data, rutas, contenido, enlaces y permisos.
-- Instalador Windows compilado y paquete instalado localmente antes de publicar.
-- Textos de licencias y avisos de terceros incluidos; inventario en `DEPENDENCIAS_Y_LICENCIAS.md`.
+- Windows Release: **0 errores y 0 advertencias**. Publicación `win-x64` autocontenida generada.
+- Linux `linux-x64` Release y publish: **0 errores y 0 advertencias**.
+- JavaScript propio de `Assets/app`: `node --check` sin fallos.
+- Auditoría CSS: sin `ease-in`, `transition: all`, `Bahnschrift`, `text-transform: uppercase` ni `capitalize`; sombras con alfa ≤0.12; sin fuentes XAML por debajo de 12 px.
+- Contraste de tokens CSS ≥4.5:1 en claro y oscuro; prueba de humo WPF de `VistaInicio` y `VentanaInfo` en ambos temas correcta.
+- QA técnico del visor con DOM, CDP, UIAutomation y registro: navegación ←/→ y `Alt+←/→`, botones, migas, ZIP interno, volver a carpeta, búsqueda de código, Ajustar líneas, Copiar, `Ctrl+I`, zoom, `F11`, imagen nativa, audio (reproducción, pausa, búsqueda), skin de Minecraft y Markdown en claro, oscuro y 560 px sin desbordamiento horizontal.
+- Setup, ZIP portable y DEB generados. ZIP validado por índice (incluye licencia de DOMPurify y LEEME); DEB verificado en estructura, contenido y permisos; carpeta portable probada desde una ruta limpia.
+- No se tomaron capturas de pantalla en esta ronda; la valoración visual con capturas queda pendiente de Cami. El Setup no se instaló sobre la versión 1.2.7 del equipo de trabajo.
 
 ## Límites conocidos
 
-- La primera instalación Linux y la compatibilidad con cada distribución/WebKit requieren validación real; no se afirma soporte probado para todas ellas.
-- La validación funcional/visual de los nuevos casos H01–H38 corresponde a Cami y no se sustituye por compilación o empaquetado.
+- La ejecución real en Linux (Mint, Ubuntu, Debian u otras), WebKitGTK/WPE y la instalación del DEB requieren prueba en un equipo Linux; no se declara compatibilidad probada.
+- El validador visual final con capturas en 390 px y 1440 px, claro y oscuro, queda pendiente de autorización de Cami.
 - HTML se muestra deliberadamente estático; los scripts del documento no se ejecutan.
 - Algunos formatos dependen de códecs, delegados o recursos externos y se presentan como parciales, metadatos o apertura externa.
+- La instalación limpia del Setup en un equipo sin Vistia y la actualización sobre 1.2.7 no se ejecutaron en esta ronda; el arranque se comprobó con la carpeta portable.
 
-**Full Changelog**: https://github.com/cami4844/vistia-cami-os/compare/v1.0.7...v1.2.7
+**Full Changelog**: https://github.com/cami4844/vistia-cami-os/compare/v1.2.7...v1.3.0

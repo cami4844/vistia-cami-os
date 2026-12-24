@@ -139,7 +139,8 @@ public static class MinecraftPackageReader
         var icono = zip.Entries.FirstOrDefault(e => e.FullName.Equals("world_icon.jpeg", StringComparison.OrdinalIgnoreCase) || e.FullName.Equals("world_icon.png", StringComparison.OrdinalIgnoreCase));
         if (icono != null)
         {
-            mc["iconIndex"] = icono.FullName;
+            // Mismo contrato que pack_icon: índice entero dentro del ZIP, nunca una ruta.
+            mc["iconIndex"] = zip.Entries.ToList().IndexOf(icono);
             mc["iconExt"] = Path.GetExtension(icono.FullName).TrimStart('.').ToLowerInvariant();
         }
         var level = zip.Entries.FirstOrDefault(e => e.FullName.Equals("level.dat", StringComparison.OrdinalIgnoreCase));
@@ -226,9 +227,19 @@ public static class MinecraftPackageReader
     {
         if (entrada.Length > MaxTexto && !entrada.FullName.Equals("level.dat", StringComparison.OrdinalIgnoreCase)) return Array.Empty<byte>();
         if (entrada.Length > 4 * 1024 * 1024) return Array.Empty<byte>();
+        // El tamaño declarado en el ZIP es falsificable: copiar con tope real.
+        int tope = entrada.FullName.Equals("level.dat", StringComparison.OrdinalIgnoreCase) ? 4 * 1024 * 1024 : MaxTexto;
         using var flujo = entrada.Open();
         using var memoria = new MemoryStream();
-        flujo.CopyTo(memoria);
-        return memoria.ToArray();
+        var buffer = new byte[81920];
+        int restante = tope;
+        while (restante > 0)
+        {
+            int leido = flujo.Read(buffer, 0, Math.Min(buffer.Length, restante));
+            if (leido <= 0) break;
+            memoria.Write(buffer, 0, leido);
+            restante -= leido;
+        }
+        return restante < 0 ? Array.Empty<byte>() : memoria.ToArray();
     }
 }
