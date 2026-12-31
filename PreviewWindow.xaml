@@ -320,6 +320,9 @@
                                         <MenuItem x:Name="MReflejoV" Header="Reflejar vertical" IsCheckable="True" Click="ReflejarVertical_Click"/>
                                         <Separator/>
                                         <MenuItem x:Name="MRestablecerImagen" Header="Restablecer imagen" Click="RestablecerImagen_Click"/>
+                                        <Separator/>
+                                        <MenuItem Header="Copiar imagen" Click="CopiarImagen_Click"/>
+                                        <MenuItem Header="Guardar como PNG…" Click="GuardarImagenPng_Click"/>
                                         <Separator x:Name="SepImagenMinecraft" Visibility="Collapsed"/>
                                         <MenuItem x:Name="MMinecraft" Header="Ver como skin de Minecraft" Click="Minecraft_Click" Visibility="Collapsed"/>
                                     </ContextMenu>
@@ -416,6 +419,9 @@
                                                 <MenuItem x:Name="MIReflejoV" Header="Reflejar vertical" IsCheckable="True" Click="ReflejarVertical_Click"/>
                                                 <Separator/>
                                                 <MenuItem x:Name="MIRestablecer" Header="Restablecer imagen" Click="RestablecerImagen_Click"/>
+                                                <Separator/>
+                                                <MenuItem Header="Copiar imagen" Click="CopiarImagen_Click"/>
+                                                <MenuItem Header="Guardar como PNG…" Click="GuardarImagenPng_Click"/>
                                             </ContextMenu>
                                         </Button.ContextMenu>
                                     </Button>

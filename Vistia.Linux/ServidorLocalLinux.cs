@@ -462,6 +462,10 @@ internal sealed class ServidorLocalLinux : IDisposable
         {
             await AtenderCarpetaZip(contexto); return;
         }
+        if (ruta == "/carpeta-archivo")
+        {
+            await AtenderArchivoCarpeta(contexto); return;
+        }
         if (ruta.StartsWith("/raw/"))
         {
             string actualRaw = _archivoActual;
@@ -619,6 +623,22 @@ internal sealed class ServidorLocalLinux : IDisposable
         string esperado = actual == "" ? "" : _media.IdPara(actual);
         var (codigo, json) = EdicionTexto.ExtraerCopia(actual, idInformado, esperado, indice, nombre, ext);
         await ResponderBytes(contexto, Encoding.UTF8.GetBytes(json), "application/json", codigo);
+    }
+
+    private async Task AtenderArchivoCarpeta(HttpListenerContext contexto)
+    {
+        string actual; ModoVista modo;
+        lock (_candado) { actual = _archivoActual; modo = _modoActual; }
+        string id = ValorConsulta(contexto.Request, "id");
+        if (modo != ModoVista.Carpeta || actual == "" || !Directory.Exists(actual) || id != _media.IdPara(actual))
+        { await ResponderBytes(contexto, Encoding.UTF8.GetBytes("La carpeta cambió"), "text/plain", 409); return; }
+        string hijo = EdicionTexto.HijoSeguro(actual, ValorConsulta(contexto.Request, "nombre"));
+        if (hijo == "")
+        { await ResponderBytes(contexto, Encoding.UTF8.GetBytes("Archivo no permitido"), "text/plain", 403); return; }
+        string ext = Path.GetExtension(hijo).ToLowerInvariant();
+        if (ext is ".html" or ".htm" or ".svg" or ".xhtml")
+            contexto.Response.Headers["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
+        await ResponderArchivo(contexto, hijo, TipoArchivo(hijo));
     }
 
     private async Task AtenderCarpetaZip(HttpListenerContext contexto)

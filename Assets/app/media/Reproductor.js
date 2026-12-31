@@ -96,6 +96,29 @@ export class Reproductor {
             if (!this.disposed) this.teclado({ key, target: this.raiz, repeat: false, preventDefault() { } });
         };
         window.__mediaTecla = this._tecla;
+        this._menu = accion => {
+            if (this.disposed || !accion) return this.estadoMenu();
+            switch (accion) {
+                case 'bucle': this.alternarBucle(); break;
+                case 'velocidad': {
+                    const pasos = [0.5, 0.75, 1, 1.25, 1.5, 2];
+                    const siguiente = pasos[(pasos.indexOf(this.el.playbackRate) + 1) % pasos.length];
+                    this.el.playbackRate = siguiente;
+                    this.prefs.velocidad = siguiente;
+                    this.velocidad.value = String(siguiente);
+                    this.guardarPrefs();
+                    break;
+                }
+                case 'pip': this.alternarPip(); break;
+                case 'pantalla': this.alternarPantalla(); break;
+            }
+            return this.estadoMenu();
+        };
+        window.__mediaMenu = this._menu;
+    }
+
+    estadoMenu() {
+        return { bucle: !!this.el.loop, velocidad: this.el.playbackRate || 1 };
     }
 
     leerPrefs() {
@@ -387,6 +410,7 @@ export class Reproductor {
         if (window.__alternarMedia === this._alternar) window.__alternarMedia = null;
         if (window.__pararMedia === this._parar) window.__pararMedia = null;
         if (this._tecla && window.__mediaTecla === this._tecla) window.__mediaTecla = null;
+        if (this._menu && window.__mediaMenu === this._menu) window.__mediaMenu = null;
         this.raiz.remove();
     }
 }

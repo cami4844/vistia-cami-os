@@ -1419,6 +1419,61 @@ public partial class PreviewWindow : Window
         ActualizarMeta();
     }
 
+    private BitmapSource? ImagenParaExportar()
+    {
+        if (Img.Source is not BitmapSource fuente || fuente.PixelWidth <= 0 || fuente.PixelHeight <= 0) return null;
+        int w = fuente.PixelWidth, h = fuente.PixelHeight;
+        var visual = new DrawingVisual();
+        using (var dc = visual.RenderOpen())
+        {
+            var transform = new TransformGroup();
+            transform.Children.Add(new TranslateTransform(w / 2.0, h / 2.0));
+            if (Img.LayoutTransform is TransformGroup actual)
+                foreach (var t in actual.Children) transform.Children.Add(t);
+            transform.Children.Add(new TranslateTransform(-w / 2.0, -h / 2.0));
+            dc.PushTransform(transform);
+            dc.DrawImage(fuente, new Rect(0, 0, w, h));
+        }
+        var mapa = new RenderTargetBitmap(w, h, 96, 96, System.Windows.Media.PixelFormats.Pbgra32);
+        mapa.Render(visual);
+        mapa.Freeze();
+        return mapa;
+    }
+
+    private void CopiarImagen_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var imagen = ImagenParaExportar();
+            if (imagen == null) return;
+            System.Windows.Clipboard.SetImage(imagen);
+            ServidorAssets.Registrar("IMAGEN copiada al portapapeles");
+        }
+        catch (Exception ex) { ServidorAssets.Registrar("IMAGEN copiar: " + ex.Message); }
+    }
+
+    private void GuardarImagenPng_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var imagen = ImagenParaExportar();
+            if (imagen == null) return;
+            var dialogo = new Microsoft.Win32.SaveFileDialog
+            {
+                Title = "Guardar imagen como PNG",
+                Filter = "PNG (*.png)|*.png",
+                FileName = Path.GetFileNameWithoutExtension(_rutaActual) + ".png"
+            };
+            if (dialogo.ShowDialog(this) != true) return;
+            var cod = new PngBitmapEncoder();
+            cod.Frames.Add(BitmapFrame.Create(imagen));
+            using var flujo = File.Create(dialogo.FileName);
+            cod.Save(flujo);
+            ServidorAssets.Registrar("IMAGEN guardada PNG " + dialogo.FileName);
+        }
+        catch (Exception ex) { ServidorAssets.Registrar("IMAGEN guardar PNG: " + ex.Message); }
+    }
+
     private void AplicarTransformacionImagen()
     {
         if (_modo != ModoVista.ImagenNativa) return;

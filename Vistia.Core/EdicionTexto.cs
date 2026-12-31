@@ -190,6 +190,22 @@ public static class EdicionTexto
         }
     }
 
+    /// <summary>Resuelve un hijo directo de la carpeta abierta sin permitir traversal ni subcarpetas.</summary>
+    public static string HijoSeguro(string carpeta, string nombre)
+    {
+        try
+        {
+            if (!Directory.Exists(carpeta) || string.IsNullOrWhiteSpace(nombre) ||
+                nombre.IndexOf('\0') >= 0 || nombre.Contains('/') || nombre.Contains('\\')) return "";
+            string baseDir = Path.GetFullPath(carpeta);
+            string destino = Path.GetFullPath(Path.Combine(baseDir, nombre));
+            string prefijo = baseDir.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            if (!destino.StartsWith(prefijo, StringComparison.OrdinalIgnoreCase) || !File.Exists(destino)) return "";
+            return destino;
+        }
+        catch { return ""; }
+    }
+
     public static byte[] LeerLimitado(Stream origen, int limite)
     {
         using var memoria = new MemoryStream();

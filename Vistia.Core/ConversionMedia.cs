@@ -40,8 +40,11 @@ public sealed class ConversionMedia
 
     public string IdPara(string ruta)
     {
+        bool directorio = Directory.Exists(ruta);
         var fi = new FileInfo(ruta);
-        string datos = Path.GetFullPath(ruta) + "|" + fi.Length + "|" + fi.LastWriteTimeUtc.Ticks + "|v2";
+        long peso = directorio ? 0 : fi.Length;
+        long ticks = directorio ? Directory.GetLastWriteTimeUtc(ruta).Ticks : fi.LastWriteTimeUtc.Ticks;
+        string datos = Path.GetFullPath(ruta) + "|" + peso + "|" + ticks + "|v2";
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(datos))).ToLowerInvariant();
     }
 

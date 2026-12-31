@@ -77,7 +77,8 @@ public sealed class GeneradorEstado
                         mini = $"/thumb/{thumbIdx}";
                         thumbIdx++;
                     }
-                    items.Add($"{{\"n\":{Esc(info.Name)},\"cat\":\"{categoria}\",\"m\":{(esCarpeta ? "1" : "0")},\"t\":\"{mini}\"}}");
+                    long peso = esCarpeta ? 0 : (info as FileInfo)?.Length ?? 0;
+                    items.Add($"{{\"n\":{Esc(info.Name)},\"cat\":\"{categoria}\",\"m\":{(esCarpeta ? "1" : "0")},\"t\":\"{mini}\",\"tam\":{peso},\"ext\":{Esc(ext)}}}");
                 }
             }
             catch (Exception ex) { Registro.Escribir("CARPETA JSON " + ex.Message); }

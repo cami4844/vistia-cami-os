@@ -40,7 +40,8 @@ function cuerpoVista() {
 
 function modosConOriginal(estado) {
     if (!estado || estado.error) return false;
-    return ['imagenweb', 'skin', 'modelo3d', 'hoja', 'markdown', 'psd', 'tarjeta'].includes(estado.modo);
+    // En 3D la vista por defecto ES el modelo; el código/datos originales van en el submenú ⋯.
+    return ['imagenweb', 'skin', 'hoja', 'markdown', 'psd', 'tarjeta'].includes(estado.modo);
 }
 
 function puedeEditar(estado) {
@@ -203,10 +204,23 @@ function sincronizarBarra() {
         b.disabled = !!(edicion && edicion.activo && !hayCambiosSinGuardar());
     });
     vistaMarco.marco.querySelectorAll('[data-accion="editar"] .rotulo').forEach(r => { r.textContent = etiquetaEditar; });
+    const media = window.__mediaMenu ? window.__mediaMenu() : null;
     vistaMarco.marco.querySelectorAll('[data-panel="vista"] .menu-item').forEach(b => {
-        if (b.dataset.menuAccion === 'editar') b.querySelector('.menu-texto').textContent = etiquetaEditar;
-        if (b.dataset.menuAccion === 'previo' || b.dataset.menuAccion === 'original')
-            b.classList.toggle('activo', b.dataset.menuAccion === pestanaActiva);
+        const clave = b.dataset.menuAccion;
+        const txt = b.querySelector('.menu-texto');
+        if (clave === 'editar' && txt) txt.textContent = etiquetaEditar;
+        if (clave === 'previo' || clave === 'original') b.classList.toggle('activo', clave === pestanaActiva);
+        if (clave === 'original3d' && txt)
+            txt.textContent = (vistaMarco.pestana === 'original' || pestanaActiva === 'original')
+                ? 'Volver al modelo 3D' : 'Ver código y datos originales';
+        if (clave === 'media-bucle' && txt) {
+            txt.textContent = media && media.bucle ? 'Bucle: activado' : 'Bucle: desactivado';
+            b.classList.toggle('activo', !!(media && media.bucle));
+        }
+        if (clave === 'media-velocidad' && txt) txt.textContent = 'Velocidad: ' + (media ? media.velocidad + '×' : '1×');
+        if (clave === 'fijar' && txt) txt.textContent = media && media.fijado ? 'Desfijar vista' : 'Fijar vista';
+        if (clave === 'docx-texto') b.classList.toggle('activo', !!estadoActual?.__docxTexto);
+        if (clave === 'docx-formato') b.classList.toggle('activo', !estadoActual?.__docxTexto);
     });
 }
 
@@ -219,6 +233,18 @@ function ejecutarAccionBarra(valor) {
             if (edicion && edicion.activo) { confirmarSalidaEdicion(() => cambiarPestana(valor)); return; }
             cambiarPestana(valor);
             break;
+        case 'original3d':
+            if (vistaMarco.pestana === 'original') {
+                vistaMarco.pestana = 'previo';
+                sincronizarBarra();
+                ejecutarVista(() => mostrarEstado(estadoActual, true), estadoActual);
+            } else {
+                if (edicion && edicion.activo) { confirmarSalidaEdicion(() => cambiarPestana('original')); return; }
+                vistaMarco.pestana = 'original';
+                sincronizarBarra();
+                ejecutarVista(() => renderOriginal(estadoActual), estadoActual);
+            }
+            break;
         case 'editar':
             if (edicion && edicion.activo) confirmarSalidaEdicion(() => salirDeEdicion());
             else abrirEdicion(estadoActual);
@@ -226,6 +252,13 @@ function ejecutarAccionBarra(valor) {
         case 'extraer': extraerCopiaZip(estadoActual); break;
         case 'info': modalInfo(estadoActual); break;
         case 'abrir': enviarAlHost({ cmd: 'abrir' }); break;
+        case 'fijar': enviarAlHost({ cmd: 'atajo', accion: 'fijar' }); break;
+        case 'media-bucle': if (window.__mediaMenu) window.__mediaMenu('bucle'); sincronizarBarra(); break;
+        case 'media-velocidad': if (window.__mediaMenu) window.__mediaMenu('velocidad'); sincronizarBarra(); break;
+        case 'media-pip': if (window.__mediaMenu) window.__mediaMenu('pip'); break;
+        case 'media-pantalla': if (window.__mediaMenu) window.__mediaMenu('pantalla'); break;
+        case 'docx-formato': estadoActual.__docxTexto = false; sincronizarBarra(); ejecutarVista(() => visorDocx(estadoActual), estadoActual); break;
+        case 'docx-texto': estadoActual.__docxTexto = true; sincronizarBarra(); ejecutarVista(() => visorDocx(estadoActual), estadoActual); break;
     }
 }
 
@@ -250,8 +283,21 @@ function prepararMarco(estado) {
         items.push({ clave: 'previo', icono: 'vista-previa', texto: 'Vista previa', activo: true });
         items.push({ clave: 'original', icono: 'original', texto: 'Original', activo: false });
     }
+    if (estado.modo === 'modelo3d')
+        items.push({ clave: 'original3d', icono: 'original', texto: 'Ver código y datos originales' });
     if (conEditar) items.push({ clave: 'editar', icono: 'editar', texto: 'Editar', activo: false });
     if (conExtraer) items.push({ clave: 'extraer', icono: 'extraer', texto: 'Extraer copia para editar' });
+    if (estado.modo === 'docx') {
+        items.push({ clave: 'docx-formato', icono: 'vista-previa', texto: 'Vista con formato', activo: true });
+        items.push({ clave: 'docx-texto', icono: 'texto', texto: 'Texto rápido' });
+    }
+    if (estado.modo === 'media') {
+        items.push({ clave: 'media-bucle', icono: 'girar', texto: 'Bucle: desactivado' });
+        items.push({ clave: 'media-velocidad', icono: 'modelo', texto: 'Velocidad: 1×' });
+        items.push({ clave: 'media-pip', icono: 'vista-previa', texto: 'Imagen en imagen (PiP)' });
+        items.push({ clave: 'media-pantalla', icono: 'original', texto: 'Pantalla completa' });
+        items.push({ clave: 'fijar', icono: 'compatibilidad', texto: 'Fijar vista' });
+    }
     items.push({ clave: 'info', icono: 'info', texto: 'Información del archivo' });
     if (!estado.zipi) items.push({ clave: 'abrir', icono: 'editor-externo', texto: 'Abrir con la app del sistema' });
     marco.innerHTML = '<div class="vista-barra">' + tabs +
@@ -744,9 +790,12 @@ async function visorImagen(estado, seguir = () => true) {
         '<button type="button" data-accion="derecha" title="Girar 90 grados a la derecha" aria-label="Girar +90°">' + iconoHtml('girar-derecha') + '<span class="rotulo">Girar +90°</span></button>' +
         botonMas('imagen', 'Más transformaciones') +
         panelMenu('imagen', [
+            { clave: 'copiar', icono: 'copiar', texto: 'Copiar imagen', titulo: 'Copiar PNG al portapapeles' },
+            { clave: 'guardar', icono: 'guardar', texto: 'Guardar como PNG', titulo: 'Descargar PNG' },
             { clave: 'horizontal', icono: 'reflejo-h', texto: 'Reflejo horizontal', titulo: 'Reflejo horizontal' },
             { clave: 'vertical', icono: 'reflejo-v', texto: 'Reflejo vertical', titulo: 'Reflejo vertical' },
-            { clave: 'restablecer', icono: 'restablecer', texto: 'Restablecer imagen', titulo: 'Restablecer' }
+            { clave: 'restablecer', icono: 'restablecer', texto: 'Restablecer imagen', titulo: 'Restablecer' },
+            { clave: 'info', icono: 'info', texto: 'Información del archivo' }
         ]) + '</div>' +
         '<div class="imagen-lienzo"><img alt="Vista previa de ' + escapar(estado.nombre || 'imagen') + '"></div></div>';
     const barra = cuerpoVista().querySelector('.imagen-herramientas');
@@ -775,8 +824,58 @@ async function visorImagen(estado, seguir = () => true) {
         aplicar();
     }
     barra.querySelectorAll(':scope > button[data-accion]').forEach(b => b.addEventListener('click', () => ejecutar(b.dataset.accion)));
-    conectarMenus(barra, ejecutar);
+    conectarMenus(barra, clave => {
+        if (clave === 'copiar') copiarImagen(imagen);
+        else if (clave === 'guardar') guardarImagenPng(imagen, estado.nombre);
+        else if (clave === 'info') modalInfo(estado);
+        else ejecutar(clave);
+    });
     aplicar();
+}
+
+async function imagenAblob(imagen) {
+    const lienzo = document.createElement('canvas');
+    lienzo.width = imagen.naturalWidth || 1;
+    lienzo.height = imagen.naturalHeight || 1;
+    const ctx = lienzo.getContext('2d');
+    ctx.save();
+    ctx.translate(lienzo.width / 2, lienzo.height / 2);
+    ctx.transform(horizontalTag(imagen), 0, 0, verticalTag(imagen), 0, 0);
+    ctx.rotate(giroTag(imagen) * Math.PI / 180);
+    ctx.drawImage(imagen, -lienzo.width / 2, -lienzo.height / 2);
+    ctx.restore();
+    return new Promise((resolve, reject) => lienzo.toBlob(b => b ? resolve(b) : reject(new Error('No se pudo exportar PNG')), 'image/png'));
+}
+function giroTag(img) { const m = /rotate\((-?\d+)deg\)/.exec(img.style.transform || ''); return m ? Number(m[1]) : 0; }
+function horizontalTag(img) { return (img.style.transform || '').includes('scale(-1,') ? -1 : 1; }
+function verticalTag(img) { return (img.style.transform || '').includes(',-1)') ? -1 : 1; }
+
+async function copiarImagen(imagen) {
+    try {
+        const blob = await imagenAblob(imagen);
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+        toast('Imagen copiada en formato PNG');
+    } catch (e) {
+        toast('No se pudo copiar la imagen: ' + (e && e.message || e));
+    }
+}
+
+async function guardarImagenPng(imagen, nombre) {
+    try {
+        const blob = await imagenAblob(imagen);
+        const url = URL.createObjectURL(blob);
+        const enlace = document.createElement('a');
+        const base = String(nombre || 'imagen').replace(/\.[^.]+$/, '');
+        enlace.href = url;
+        enlace.download = base + '.png';
+        document.body.appendChild(enlace);
+        enlace.click();
+        enlace.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+        toast('PNG guardado: ' + base + '.png');
+    } catch (e) {
+        toast('No se pudo guardar el PNG: ' + (e && e.message || e));
+    }
 }
 
 async function visorMedia(estado, seguir = () => true) {
@@ -958,31 +1057,43 @@ async function visorMarkdown(estado, seguir = () => true) {
 
 async function visorDocx(estado, seguir = () => true) {
     if (!seguir()) return;
-    // visor propio: el texto completo sale al instante (parser C#); el formato se pide aparte
-    if (estado.textoDocx && estado.textoDocx.length) {
+    if (estado.__docxTexto) {
         let parrafos = '';
-        for (const p of estado.textoDocx) parrafos += '<p>' + escapar(p) + '</p>';
-        cuerpoVista().innerHTML = '<div class="v-docx-texto"><div class="aviso-propio">Texto completo al instante · visor propio de Vistia</div>' +
-            '<button class="boton-formato" type="button">Ver con formato</button><div class="docx-parrafos">' + parrafos + '</div></div>';
-        cuerpoVista().querySelector('.boton-formato').onclick = () => renderDocxCompleto(estado);
+        for (const p of (estado.textoDocx || [])) parrafos += '<p>' + escapar(p) + '</p>';
+        cuerpoVista().innerHTML = '<div class="v-docx-texto"><div class="aviso-propio">Texto rápido · visor propio de Vistia</div>' +
+            '<div class="docx-parrafos">' + (parrafos || '<p>Sin texto extraíble</p>') + '</div></div>';
         avisarListo();
         return;
     }
+    // Por defecto se muestra el documento con su formato real: páginas, colores,
+    // tablas, imágenes, encabezados y estilos, como al abrirlo en Word pero sin arrancar Word.
     await renderDocxCompleto(estado, seguir);
 }
 
 async function renderDocxCompleto(estado, seguir = () => true) {
     if (!seguir()) return;
-    cuerpoVista().innerHTML = '<div class="v-docx"></div>';
-    const caja = cuerpoVista().firstChild;
+    cuerpoVista().innerHTML = '<div class="v-docx"><div class="docx-barra"><span>' + iconoHtml('documento') +
+        ' Documento con formato · ' + escapar(estado.nombre || 'Word') + '</span><button type="button" data-docx="texto">Texto rápido</button>' +
+        '<button type="button" data-docx="info">Información</button></div><div class="docx-paginas"></div></div>';
+    const caja = cuerpoVista().querySelector('.docx-paginas');
+    cuerpoVista().querySelector('[data-docx="texto"]').onclick = () => {
+        estado.__docxTexto = true; sincronizarBarra(); visorDocx(estado);
+    };
+    cuerpoVista().querySelector('[data-docx="info"]').onclick = () => modalInfo(estado);
     try {
         const respuesta = await fetch(origen(estado));
         if (!respuesta.ok) throw new Error('No se pudo leer el documento (HTTP ' + respuesta.status + ')');
         const buf = await respuesta.arrayBuffer();
         if (!seguir()) return;
         await window.docx.renderAsync(buf, caja);
+        avisarListo();
     } catch (error) {
-        if (seguir()) tarjetaError(estado, error);
+        if (!seguir()) return;
+        if (estado.textoDocx && estado.textoDocx.length) {
+            estado.__docxTexto = true;
+            visorDocx(estado, seguir);
+            toast('Formato no disponible: se muestra el texto completo');
+        } else tarjetaError(estado, error);
     }
 }
 
@@ -1304,21 +1415,96 @@ async function visorZip(estado, seguir = () => true) {
 }
 
 function visorCarpeta(estado) {
-    let items = '';
-    for (const it of (estado.items || [])) {
+    const lista = estado.items || [];
+    let filas = '';
+    for (const it of lista) {
         const mini = it.t
             ? '<img src="' + it.t + '" alt="" loading="lazy">'
             : svgIcono(it.cat);
         const nombre = escapar(it.n || '');
-        items += '<button type="button" class="item-car" data-n="' + nombre + '" title="' + nombre + '" aria-label="Abrir ' + nombre + '">' +
-            '<div class="mini">' + mini + '</div><div class="nom">' + nombre + '</div></button>';
+        const esDir = it.m === 1;
+        filas += '<button type="button" class="item-car" data-n="' + nombre + '" data-cat="' + escapar(it.cat || 'archivo') +
+            '" data-dir="' + (esDir ? '1' : '0') + '" data-tam="' + (it.tam || 0) + '" title="' + nombre + '">' +
+            '<span class="mini">' + mini + '</span>' +
+            '<span class="nom">' + nombre + '</span>' +
+            '<span class="peso">' + (esDir ? 'Carpeta' : tamHumano(it.tam)) + '</span></button>';
     }
-    cuerpoVista().innerHTML = '<div class="v-carpeta">' + (items || '<div class="aviso-carga">Carpeta vacía</div>') + '</div>';
-    cuerpoVista().querySelectorAll('button.item-car').forEach(boton => {
-        boton.addEventListener('click', () => {
-            try { window.chrome?.webview?.postMessage({ cmd: 'carpeta-abrir', nombre: boton.dataset.n || '' }); } catch (e) { }
+    cuerpoVista().innerHTML = '<div class="v-carpeta-doble">' +
+        '<div class="carpeta-lista"><div class="carpeta-cab">' + iconoHtml('carpeta') +
+        ' ' + escapar(estado.nombre || 'Carpeta') + ' · ' + lista.length + ' elementos</div>' +
+        '<div class="carpeta-archivos">' + (filas || '<div class="aviso-carga">Carpeta vacía</div>') + '</div></div>' +
+        '<div class="carpeta-vista"><div class="carpeta-vista-cab"></div><div class="carpeta-vista-cuerpo"></div></div></div>';
+    const contenedor = cuerpoVista();
+    const cab = contenedor.querySelector('.carpeta-vista-cab');
+    const cuerpo = contenedor.querySelector('.carpeta-vista-cuerpo');
+    function abrirCompleto(nombre) {
+        enviarAlHost({ cmd: 'carpeta-abrir', nombre: nombre || '' });
+    }
+    async function previsualizar(item) {
+        const nombre = item.dataset.n || '';
+        const esDir = item.dataset.dir === '1';
+        const peso = Number(item.dataset.tam || 0);
+        const cat = item.dataset.cat || 'archivo';
+        const url = '/carpeta-archivo?nombre=' + encodeURIComponent(nombre) +
+            (estado.archivoId ? '&id=' + encodeURIComponent(estado.archivoId) : '');
+        cab.innerHTML = svgIcono(cat) + '<div><strong>' + escapar(nombre) + '</strong><span>' +
+            (esDir ? 'Carpeta · doble clic para entrar' : tamHumano(peso) + (item.dataset.cat ? ' · ' + escapar(cat) : '')) +
+            '</span></div><button type="button" data-accion="abrir-item">Abrir vista completa</button>' +
+            '<button type="button" data-accion="info-item">Información</button>';
+        cab.querySelector('[data-accion="abrir-item"]').onclick = () => abrirCompleto(nombre);
+        cab.querySelector('[data-accion="info-item"]').onclick = () => modalInfo({
+            ...estado, modo: esDir ? 'carpeta' : cat, nombre, ext: (nombre.match(/\.([^.]+)$/) || [])[1] || '',
+            tam: peso, cat, items: esDir ? [] : undefined
         });
+        cuerpo.innerHTML = '<div class="aviso-carga">Preparando vista rápida…</div>';
+        if (esDir) {
+            cuerpo.innerHTML = '<div class="carpeta-vista-vacia">' + iconoHtml('carpeta') +
+                '<p>Esta carpeta contiene archivos. Pulsa «Abrir vista completa» o doble clic para explorarla.</p></div>';
+            return;
+        }
+        const ext = (nombre.match(/\.([^.]+)$/) || [])[1] || '';
+        const visual = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg', 'ico', 'avif'].includes(ext.toLowerCase());
+        if (visual) {
+            cuerpo.innerHTML = '<div class="carpeta-vista-img"><img src="' + url + '" alt="' + escapar(nombre) + '"></div>';
+            return;
+        }
+        try {
+            const r = await fetch(url, { headers: { Range: 'bytes=0-524287' }, cache: 'no-store' });
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            const texto = await r.text();
+            if (ext.toLowerCase() === 'md') {
+                cuerpo.innerHTML = '<div class="v-markdown carpeta-md">' + limpiarHtmlMarkdown(window.marked.parse(texto)) + '</div>';
+            } else if (ext.toLowerCase() === 'json') {
+                try { cuerpo.innerHTML = '<pre class="original-pre">' + escapar(JSON.stringify(JSON.parse(texto), null, 2)) + '</pre>'; }
+                catch { cuerpo.innerHTML = '<pre class="original-pre">' + escapar(texto) + '</pre>'; }
+            } else {
+                cuerpo.innerHTML = '<pre class="original-pre">' + escapar(texto) + '</pre>';
+            }
+            const aviso = document.createElement('div');
+            aviso.className = 'carpeta-vista-nota';
+            aviso.textContent = 'Vista rápida dentro de la carpeta · los archivos no se modifican';
+            cuerpo.appendChild(aviso);
+        } catch (e) {
+            cuerpo.innerHTML = '<div class="carpeta-vista-vacia">' + iconoHtml('archivo') +
+                '<p>Vista rápida no disponible para este archivo. Pulsa «Abrir vista completa».</p></div>';
+        }
+    }
+    contenedor.querySelectorAll('button.item-car').forEach(boton => {
+        boton.addEventListener('click', () => {
+            contenedor.querySelectorAll('button.item-car').forEach(x => x.classList.remove('seleccionado'));
+            boton.classList.add('seleccionado');
+            previsualizar(boton);
+        });
+        boton.addEventListener('dblclick', () => abrirCompleto(boton.dataset.n));
     });
+    if (contenedor.querySelector('button.item-car')) {
+        const primero = contenedor.querySelector('button.item-car');
+        primero.classList.add('seleccionado');
+        previsualizar(primero);
+    } else {
+        cab.innerHTML = iconoHtml('carpeta') + ' <strong>Carpeta vacía</strong>';
+        cuerpo.innerHTML = '<div class="carpeta-vista-vacia">No hay elementos para mostrar</div>';
+    }
 }
 
 async function visorFuente(estado, seguir = () => true) {
@@ -1377,6 +1563,7 @@ function detenerVisores() {
     window.__alternarMedia = null;
     window.__pararMedia = null;
     window.__mediaTecla = null;
+    window.__mediaMenu = null;
     window.__parar3d = null;
 }
 

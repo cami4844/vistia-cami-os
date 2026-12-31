@@ -145,6 +145,7 @@ public sealed class ServidorAssets
             if (ruta == "/guardar-texto") { AtenderGuardarTexto(e); return; }
             if (ruta == "/zip-extraer") { AtenderExtraerZip(e); return; }
             if (ruta == "/zip-carpeta") { AtenderCarpetaZip(e); return; }
+            if (ruta == "/carpeta-archivo") { AtenderArchivoCarpeta(e); return; }
             if (ruta.StartsWith("/raw/")) { AtenderOriginal(e, new Uri(e.Request.Uri).Query); return; }
 
             if (ruta == "/sqlite-tabla")
@@ -407,6 +408,34 @@ public sealed class ServidorAssets
         {
             Responder(e, Encoding.UTF8.GetBytes("{\"error\":" + JsonEncoderEscape.Escape(ex.Message) + "}"), "application/json", 400);
         }
+    }
+
+    /// <summary>Sirve un archivo hijo de la carpeta abierta para la vista rápida dentro de la carpeta.</summary>
+    private void AtenderArchivoCarpeta(CoreWebView2WebResourceRequestedEventArgs e)
+    {
+        var uri = new Uri(e.Request.Uri);
+        string actual;
+        ModoVista modo;
+        lock (_candado) { actual = _archivoActual; modo = _modoActual; }
+        string id = ValorConsulta(uri.Query, "id");
+        if (modo != ModoVista.Carpeta || actual == "" || !Directory.Exists(actual) || id != _media.IdPara(actual))
+        {
+            Responder(e, Encoding.UTF8.GetBytes("La carpeta cambió o no está abierta"), "text/plain", 409);
+            return;
+        }
+        string nombre = ValorConsulta(uri.Query, "nombre");
+        string hijo = EdicionTexto.HijoSeguro(actual, nombre);
+        Registrar("CARPETA-ARCHIVO " + nombre + " -> " + hijo);
+        if (hijo == "")
+        {
+            Responder(e, Encoding.UTF8.GetBytes("Archivo no permitido"), "text/plain", 403);
+            return;
+        }
+        string ext = Path.GetExtension(hijo).ToLowerInvariant();
+        var extra = new List<(string, string)> { ("Cache-Control", "no-store") };
+        if (ext is ".html" or ".htm" or ".svg" or ".xhtml")
+            extra.Add(("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox"));
+        ServirArchivoFisico(e, hijo, TipoArchivo(hijo), extra);
     }
 
     /// <summary>Sirve los bytes originales sin conversión 3D, para la pestaña «Original».</summary>
