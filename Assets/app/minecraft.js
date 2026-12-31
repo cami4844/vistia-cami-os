@@ -66,7 +66,7 @@ export function crearMinecraftPanel(estado, listaZip) {
         skin.title = 'Ver como posible skin 2D/3D';
         skin.onclick = async () => {
             const modulo = await import('/app/skin.js');
-            await modulo.initSkin({ ...estado, nombre: imagen.name, src: url }, document.getElementById('pantalla'));
+            await modulo.initSkin({ ...estado, nombre: imagen.name, src: url }, document.querySelector('.vista-cuerpo') || document.getElementById('pantalla'));
         };
         tarjeta.append(img, nombreArchivo, skin);
         galeria.appendChild(tarjeta);

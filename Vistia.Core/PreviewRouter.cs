@@ -84,6 +84,7 @@ public static class PreviewRouter
             ".zst", ".zstd", ".tzst", ".lz4"
         }, ModoVista.Zip, "comprimido", NivelCompatibilidad.ExplorarContenedor);
         Registrar("Modelos 3D", new[] { ".glb", ".gltf", ".obj", ".stl", ".ply", ".fbx", ".3ds", ".dae", ".3mf" }, ModoVista.Modelo3d, "modelo", NivelCompatibilidad.PrevisualizacionParcial);
+        Registrar("G-code de impresión 3D", new[] { ".gcode", ".gco", ".nc" }, ModoVista.Modelo3d, "modelo", NivelCompatibilidad.PrevisualizacionParcial);
         Registrar("Fuentes", new[] { ".ttf", ".otf", ".woff", ".woff2", ".ttc" }, ModoVista.Fuente, "fuente", NivelCompatibilidad.PrevisualizacionParcial);
         Registrar("Documentos sin render integrado", new[] { ".doc", ".ppt", ".rtf" }, ModoVista.Tarjeta, "documento", NivelCompatibilidad.Metadatos);
         Registrar("Formatos 3D de metadatos", new[] { ".blend", ".usd", ".usda", ".usdc", ".usdz", ".step", ".stp", ".ifc" }, ModoVista.Tarjeta, "modelo", NivelCompatibilidad.Metadatos);

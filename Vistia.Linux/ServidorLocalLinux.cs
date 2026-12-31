@@ -177,8 +177,10 @@ internal sealed class ServidorLocalLinux : IDisposable
             _zipIndice = indice;
             _zipExt = ext;
             _zipNombre = nombre;
+            bool editable = EdicionTexto.EsEditableExtension(ext) && modo is ModoVista.Texto or ModoVista.Markdown or ModoVista.Hoja;
             json = "{\"modo\":\"" + modoJs + "\",\"ext\":" + JsonEncoderEscape.Escape(ext) + ",\"nombre\":" + JsonEncoderEscape.Escape(nombre) +
                 ",\"zipi\":" + indice + ",\"zipVolver\":1,\"zipNombre\":" + JsonEncoderEscape.Escape(Path.GetFileName(ruta)) +
+                ",\"editable\":" + (editable ? "true" : "false") + ",\"editableDirecto\":false" +
                 ",\"tema\":\"" + _config.TemaEfectivo + "\",\"autogiro\":" + (_config.autogiro ? "true" : "false") + "}";
             json = AgregarArchivoId(json, ruta);
             nav = ConstruirNavJson();
@@ -268,9 +270,11 @@ internal sealed class ServidorLocalLinux : IDisposable
                 if (modo == ModoVista.Html) modo = ModoVista.Texto;
                 if (modo is ModoVista.Zip or ModoVista.Carpeta or ModoVista.Sqlite or ModoVista.ImagenExtendida) modo = ModoVista.Tarjeta;
                 _modoActual = modo;
+                bool editable = EdicionTexto.EsEditableExtension(e.ZipExt) && modo is ModoVista.Texto or ModoVista.Markdown or ModoVista.Hoja;
                 string json = "{\"modo\":\"" + modo.ToString().ToLowerInvariant() + "\",\"ext\":" + JsonEncoderEscape.Escape(e.ZipExt) +
                     ",\"nombre\":" + JsonEncoderEscape.Escape(e.ZipNombre) + ",\"zipi\":" + e.ZipIndice +
                     ",\"zipVolver\":1,\"zipNombre\":" + JsonEncoderEscape.Escape(Path.GetFileName(e.Ruta)) +
+                    ",\"editable\":" + (editable ? "true" : "false") + ",\"editableDirecto\":false" +
                     ",\"tema\":\"" + _config.TemaEfectivo + "\",\"autogiro\":" + (_config.autogiro ? "true" : "false") + "}";
                 json = AgregarArchivoId(json, e.Ruta);
                 json = InsertarCampoJson(json, "nav", ConstruirNavJson());
@@ -446,10 +450,31 @@ internal sealed class ServidorLocalLinux : IDisposable
         {
             await ResponderBytes(contexto, Encoding.UTF8.GetBytes(DocumentoVisor()), "text/html; charset=utf-8"); return;
         }
-        if (ruta.StartsWith("/css/") || ruta.StartsWith("/app/") || ruta.StartsWith("/js/"))
+        if (ruta == "/guardar-texto")
+        {
+            await AtenderGuardarTextoAsync(contexto); return;
+        }
+        if (ruta == "/zip-extraer")
+        {
+            await AtenderExtraerZipAsync(contexto); return;
+        }
+        if (ruta == "/zip-carpeta")
+        {
+            await AtenderCarpetaZip(contexto); return;
+        }
+        if (ruta.StartsWith("/raw/"))
+        {
+            string actualRaw = _archivoActual;
+            string idRaw = ValorConsulta(solicitud, "id");
+            if (actualRaw == "" || !File.Exists(actualRaw) || (idRaw.Length > 0 && idRaw != _media.IdPara(actualRaw)))
+            { await ResponderBytes(contexto, [], "text/plain", 409); return; }
+            await ResponderArchivo(contexto, actualRaw, TipoArchivo(actualRaw)); return;
+        }
+        if (ruta.StartsWith("/css/") || ruta.StartsWith("/app/") || ruta.StartsWith("/js/") || ruta.StartsWith("/iconos/"))
         {
             string fisico = RutaSegura(ruta.TrimStart('/'));
-            if (fisico != "" && File.Exists(fisico)) await ResponderArchivo(contexto, fisico, TipoArchivo(fisico), cache: true);
+            bool cacheLib = ruta.StartsWith("/js/");
+            if (fisico != "" && File.Exists(fisico)) await ResponderArchivo(contexto, fisico, TipoArchivo(fisico), cache: cacheLib);
             else await ResponderBytes(contexto, [], "text/plain", 404);
             return;
         }
@@ -535,6 +560,85 @@ internal sealed class ServidorLocalLinux : IDisposable
         await ResponderBytes(contexto, [], "text/plain", 404);
     }
 
+    private static async Task<(string Cuerpo, bool Excedido)> LeerCuerpoAsync(HttpListenerRequest solicitud, int limite)
+    {
+        using var memoria = new MemoryStream();
+        byte[] buffer = new byte[64 * 1024];
+        int total = 0;
+        while (total <= limite)
+        {
+            int leido = await solicitud.InputStream.ReadAsync(buffer, 0, Math.Min(buffer.Length, limite + 1 - total));
+            if (leido <= 0) break;
+            memoria.Write(buffer, 0, leido);
+            total += leido;
+        }
+        if (total > limite) return ("", true);
+        return (Encoding.UTF8.GetString(memoria.ToArray()), false);
+    }
+
+    private async Task AtenderGuardarTextoAsync(HttpListenerContext contexto)
+    {
+        if (!string.Equals(contexto.Request.HttpMethod, "POST", StringComparison.OrdinalIgnoreCase))
+        { await ResponderBytes(contexto, Encoding.UTF8.GetBytes("{\"ok\":false,\"mensaje\":\"Se requiere POST\"}"), "application/json", 405); return; }
+        var (cuerpo, excedido) = await LeerCuerpoAsync(contexto.Request, EdicionTexto.MaximoCuerpoBytes);
+        if (excedido)
+        { await ResponderBytes(contexto, Encoding.UTF8.GetBytes("{\"ok\":false,\"mensaje\":\"El contenido supera el límite permitido\"}"), "application/json", 413); return; }
+        string idInformado = "";
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(cuerpo);
+            if (doc.RootElement.TryGetProperty("id", out var id)) idInformado = id.GetString() ?? "";
+        }
+        catch { }
+        string actual; ModoVista modo;
+        lock (_candado) { actual = _archivoActual; modo = _modoActual; }
+        string esperado = actual == "" ? "" : _media.IdPara(actual);
+        var (codigo, json) = EdicionTexto.Guardar(actual, modo, idInformado, esperado, cuerpo);
+        await ResponderBytes(contexto, Encoding.UTF8.GetBytes(json), "application/json", codigo);
+    }
+
+    private async Task AtenderExtraerZipAsync(HttpListenerContext contexto)
+    {
+        if (!string.Equals(contexto.Request.HttpMethod, "POST", StringComparison.OrdinalIgnoreCase))
+        { await ResponderBytes(contexto, Encoding.UTF8.GetBytes("{\"ok\":false,\"mensaje\":\"Se requiere POST\"}"), "application/json", 405); return; }
+        var (cuerpo, _) = await LeerCuerpoAsync(contexto.Request, 64 * 1024);
+        string idInformado = "", nombre = "", ext = "";
+        int indice = -1;
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(cuerpo);
+            var raiz = doc.RootElement;
+            if (raiz.TryGetProperty("id", out var id)) idInformado = id.GetString() ?? "";
+            if (raiz.TryGetProperty("nombre", out var n)) nombre = n.GetString() ?? "";
+            if (raiz.TryGetProperty("ext", out var x)) ext = x.GetString() ?? "";
+            if (raiz.TryGetProperty("i", out var i) && i.TryGetInt32(out int v)) indice = v;
+        }
+        catch { }
+        string actual;
+        lock (_candado) { actual = _archivoActual; }
+        string esperado = actual == "" ? "" : _media.IdPara(actual);
+        var (codigo, json) = EdicionTexto.ExtraerCopia(actual, idInformado, esperado, indice, nombre, ext);
+        await ResponderBytes(contexto, Encoding.UTF8.GetBytes(json), "application/json", codigo);
+    }
+
+    private async Task AtenderCarpetaZip(HttpListenerContext contexto)
+    {
+        string actual; ModoVista modo;
+        lock (_candado) { actual = _archivoActual; modo = _modoActual; }
+        string id = ValorConsulta(contexto.Request, "id");
+        if (modo != ModoVista.Zip || actual == "" || !File.Exists(actual) || id != _media.IdPara(actual))
+        { await ResponderBytes(contexto, Encoding.UTF8.GetBytes("{\"error\":\"El comprimido cambió o no está abierto\"}"), "application/json", 409); return; }
+        try
+        {
+            string json = await Task.Run(() => Contenedores.ListarCarpetaZipJson(actual, ValorConsulta(contexto.Request, "carpeta")));
+            await ResponderBytes(contexto, Encoding.UTF8.GetBytes(json), "application/json");
+        }
+        catch (Exception ex)
+        {
+            await ResponderBytes(contexto, Encoding.UTF8.GetBytes("{\"error\":" + JsonEncoderEscape.Escape(ex.Message) + "}"), "application/json", 400);
+        }
+    }
+
     private async Task ServirZipInterno(HttpListenerContext contexto, string ruta)
     {
         string[] partes = ruta.Split('/', StringSplitOptions.RemoveEmptyEntries);
@@ -547,7 +651,24 @@ internal sealed class ServidorLocalLinux : IDisposable
         {
             byte[] datos = await Task.Run(() => Contenedores.LeerEntrada(actual, indice));
             string ext = partes.Length > 2 ? partes[2] : "";
-            await ResponderBytes(contexto, datos, TipoPorExtension("." + ext.TrimStart('.')));
+            string tipo = TipoPorExtension("." + ext.TrimStart('.'));
+            string rango = contexto.Request.Headers["Range"] ?? "";
+            if (rango.Length > 0)
+            {
+                if (!RangoHttp.Intentar(rango, datos.LongLength, out var parcial))
+                {
+                    contexto.Response.Headers["Content-Range"] = $"bytes */{datos.LongLength}";
+                    await ResponderBytes(contexto, [], tipo, 416);
+                    return;
+                }
+                int largo = (int)(parcial.Hasta - parcial.Desde + 1);
+                byte[] trozo = new byte[largo];
+                Buffer.BlockCopy(datos, (int)parcial.Desde, trozo, 0, largo);
+                contexto.Response.Headers["Content-Range"] = $"bytes {parcial.Desde}-{parcial.Hasta}/{datos.LongLength}";
+                await ResponderBytes(contexto, trozo, tipo, 206);
+                return;
+            }
+            await ResponderBytes(contexto, datos, tipo);
         }
         catch (FileNotFoundException) { await ResponderBytes(contexto, [], "text/plain", 404); }
         catch (InvalidDataException ex) { await ResponderBytes(contexto, Encoding.UTF8.GetBytes(ex.Message), "text/plain", 413); }

@@ -1,3 +1,6 @@
+import { iconoHtml } from '/app/iconos.js';
+import { botonMas, panelMenu, conectarMenus } from '/app/menu.js';
+
 let promesaSkinview3d;
 
 function cargarSkinview3d() {
@@ -23,11 +26,15 @@ export async function initSkin(estado, pantalla, esActual = () => true) {
     raiz.className = 'skin-visor';
     raiz.innerHTML = `
         <div class="skin-controles">
-            <button type="button" data-a="plano">Plano</button>
-            <button type="button" data-a="caminar" class="activo">Caminar</button>
-            <button type="button" data-a="girar">Girar</button>
-            <button type="button" data-a="capas" class="activo">Segunda capa</button>
-            <button type="button" data-a="modelo">Modelo</button>
+            <span class="skin-titulo">${iconoHtml('minecraft')}<span class="rotulo">Skin Minecraft 3D</span></span>
+            ${botonMas('skin', 'Controles de la skin')}
+            ${panelMenu('skin', [
+                { clave: 'plano', icono: 'plano', texto: 'Vista plana de la textura' },
+                { clave: 'caminar', icono: 'caminar', texto: 'Animación de caminar', activo: true },
+                { clave: 'girar', icono: 'girar', texto: 'Giro automático' },
+                { clave: 'capas', icono: 'capas', texto: 'Segunda capa', activo: true },
+                { clave: 'modelo', icono: 'modelo', texto: 'Cambiar a Classic' }
+            ])}
         </div>
         <div class="skin-lienzo"><span class="skin-estado">Cargando skin…</span></div>`;
     pantalla.appendChild(raiz);
@@ -84,14 +91,17 @@ export async function initSkin(estado, pantalla, esActual = () => true) {
     visor.playerObject.skin.setOuterLayerVisible(true);
     textoEstado.textContent = 'Skinview3d · arrastra para orbitar · rueda para acercar';
 
-    const botonGirar = raiz.querySelector('[data-a="girar"]');
-    const botonModelo = raiz.querySelector('[data-a="modelo"]');
-    botonGirar.classList.toggle('activo', entorno.girar);
+    const menu = raiz.querySelector('.skin-controles');
+    function marcar(clave, activo) {
+        const item = menu.querySelector('[data-menu-accion="' + clave + '"]');
+        if (item) item.classList.toggle('activo', activo);
+    }
     function actualizarModelo() {
         const slim = visor.playerObject.skin.modelType === 'slim';
-        botonModelo.textContent = slim ? 'Classic' : 'Slim';
-        botonModelo.title = slim ? 'Modelo Slim activo; cambiar a Classic' : 'Modelo Classic activo; cambiar a Slim';
+        const item = menu.querySelector('[data-menu-accion="modelo"] .menu-texto');
+        if (item) item.textContent = slim ? 'Cambiar a Classic' : 'Cambiar a Slim';
     }
+    marcar('girar', entorno.girar);
     actualizarModelo();
 
     const redimensionar = () => {
@@ -102,48 +112,40 @@ export async function initSkin(estado, pantalla, esActual = () => true) {
     observador.observe(lienzo);
     redimensionar();
 
-    raiz.querySelector('[data-a="plano"]').addEventListener('click', ev => {
-        const mostrarPlano = canvas.style.display !== 'none';
-        canvas.style.display = mostrarPlano ? 'none' : 'block';
-        plano.hidden = !mostrarPlano;
-        visor.renderPaused = mostrarPlano;
-        ev.currentTarget.classList.toggle('activo', mostrarPlano);
-        textoEstado.textContent = mostrarPlano ? 'Vista plana de la textura' : 'Skinview3d · arrastra para orbitar · rueda para acercar';
-    }, { signal: entorno.abortos.signal });
-
-    raiz.querySelector('[data-a="caminar"]').addEventListener('click', ev => {
-        entorno.caminar = !entorno.caminar;
-        visor.animation = entorno.caminar ? new window.skinview3d.WalkingAnimation() : null;
-        if (visor.animation) visor.animation.speed = 1.15;
-        ev.currentTarget.classList.toggle('activo', entorno.caminar);
-    }, { signal: entorno.abortos.signal });
-
-    botonGirar.addEventListener('click', () => {
-        entorno.girar = !entorno.girar;
-        visor.autoRotate = entorno.girar;
-        botonGirar.classList.toggle('activo', entorno.girar);
-    }, { signal: entorno.abortos.signal });
-
-    raiz.querySelector('[data-a="capas"]').addEventListener('click', ev => {
-        entorno.capas = !entorno.capas;
-        visor.playerObject.skin.setOuterLayerVisible(entorno.capas);
-        ev.currentTarget.classList.toggle('activo', entorno.capas);
-    }, { signal: entorno.abortos.signal });
-
-    botonModelo.addEventListener('click', async () => {
-        const nuevo = visor.playerObject.skin.modelType === 'slim' ? 'default' : 'slim';
-        botonModelo.disabled = true;
-        try {
-            await visor.loadSkin(url, { model: nuevo });
-            if (entorno.detenido) return;
+    conectarMenus(menu, async clave => {
+        if (entorno.detenido) return;
+        if (clave === 'plano') {
+            const mostrarPlano = canvas.style.display !== 'none';
+            canvas.style.display = mostrarPlano ? 'none' : 'block';
+            plano.hidden = !mostrarPlano;
+            visor.renderPaused = mostrarPlano;
+            marcar('plano', mostrarPlano);
+            textoEstado.textContent = mostrarPlano ? 'Vista plana de la textura' : 'Skinview3d · arrastra para orbitar · rueda para acercar';
+        } else if (clave === 'caminar') {
+            entorno.caminar = !entorno.caminar;
+            visor.animation = entorno.caminar ? new window.skinview3d.WalkingAnimation() : null;
+            if (visor.animation) visor.animation.speed = 1.15;
+            marcar('caminar', entorno.caminar);
+        } else if (clave === 'girar') {
+            entorno.girar = !entorno.girar;
+            visor.autoRotate = entorno.girar;
+            marcar('girar', entorno.girar);
+        } else if (clave === 'capas') {
+            entorno.capas = !entorno.capas;
             visor.playerObject.skin.setOuterLayerVisible(entorno.capas);
-            actualizarModelo();
-        } catch (error) {
-            textoEstado.textContent = 'No se pudo cambiar el modelo: ' + (error?.message || error);
-        } finally {
-            botonModelo.disabled = false;
+            marcar('capas', entorno.capas);
+        } else if (clave === 'modelo') {
+            const nuevo = visor.playerObject.skin.modelType === 'slim' ? 'default' : 'slim';
+            try {
+                await visor.loadSkin(url, { model: nuevo });
+                if (entorno.detenido) return;
+                visor.playerObject.skin.setOuterLayerVisible(entorno.capas);
+                actualizarModelo();
+            } catch (error) {
+                textoEstado.textContent = 'No se pudo cambiar el modelo: ' + (error?.message || error);
+            }
         }
-    }, { signal: entorno.abortos.signal });
+    });
 
     window.__parar3d = () => {
         if (entorno.detenido) return;

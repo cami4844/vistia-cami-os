@@ -1,6 +1,6 @@
-#define AppVersion "1.3.0"
-#define PublishDir "..\publish\1.3.0\Windows"
-#define OutputDir "..\publish\1.3.0"
+#define AppVersion "1.3.1"
+#define PublishDir "..\publish\1.3.1\Windows"
+#define OutputDir "..\publish\1.3.1"
 
 [Setup]
 AppId={{A5B5A1A2-76E0-4A59-967C-51A71A100700}
@@ -28,7 +28,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 CloseApplications=yes
 RestartApplications=no
 AppMutex=Vistia.InstanciaUnica
-VersionInfoVersion=1.3.0.0
+VersionInfoVersion=1.3.1.0
 VersionInfoCompany=Cami-OS
 VersionInfoDescription=Instalador de Vistia {#AppVersion}
 VersionInfoProductName=Vistia
@@ -45,7 +45,7 @@ Name: "{autodesktop}\Vistia"; Filename: "{app}\Vistia.exe"; IconFilename: "{app}
 Filename: "{app}\Vistia.exe"; Description: "Abrir Vistia"; Flags: nowait postinstall skipifsilent unchecked
 
 [Code]
-// Vistia 1.3.0 publica autocontenido (.NET 10 incluido): solo se comprueba WebView2.
+// Vistia 1.3.1 publica autocontenido (.NET 10 incluido): solo se comprueba WebView2.
 function WebView2EnRaiz(Raiz: Integer; const Subclave: String): Boolean;
 var
   Version: String;

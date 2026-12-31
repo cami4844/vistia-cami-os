@@ -142,6 +142,10 @@ public sealed class ServidorAssets
             Registrar("REQ " + ruta);
 
             if (ruta == "/ping") { Responder(e, Encoding.UTF8.GetBytes("ok"), "text/plain"); return; }
+            if (ruta == "/guardar-texto") { AtenderGuardarTexto(e); return; }
+            if (ruta == "/zip-extraer") { AtenderExtraerZip(e); return; }
+            if (ruta == "/zip-carpeta") { AtenderCarpetaZip(e); return; }
+            if (ruta.StartsWith("/raw/")) { AtenderOriginal(e, new Uri(e.Request.Uri).Query); return; }
 
             if (ruta == "/sqlite-tabla")
             {
@@ -251,7 +255,7 @@ public sealed class ServidorAssets
             }
 
             // assets estáticos
-            if (ruta.StartsWith("/css/") || ruta.StartsWith("/app/") || ruta.StartsWith("/js/") || ruta == "/viewer.html")
+            if (ruta.StartsWith("/css/") || ruta.StartsWith("/app/") || ruta.StartsWith("/js/") || ruta.StartsWith("/iconos/") || ruta == "/viewer.html")
             {
                 string rel = ruta == "/viewer.html" ? "viewer.html" : ruta.TrimStart('/');
                 string fisico = RutaSegura(rel);
@@ -259,7 +263,7 @@ public sealed class ServidorAssets
                 {
                     // Solo las bibliotecas cambian poco. CSS, viewer y visores propios
                     // deben revalidarse o una actualización conserva el diseño anterior.
-                    var extra = (ruta == "/viewer.html" || ruta.StartsWith("/app/") || ruta.StartsWith("/css/"))
+                    var extra = (ruta == "/viewer.html" || ruta.StartsWith("/app/") || ruta.StartsWith("/css/") || ruta.StartsWith("/iconos/"))
                         ? new List<(string, string)> { ("Cache-Control", "no-cache") }
                         : new List<(string, string)> { ("Cache-Control", "max-age=31536000") };
                     Responder(e, File.ReadAllBytes(fisico), TipoPorExt(Path.GetExtension(fisico)), 200, extra);
@@ -312,6 +316,119 @@ public sealed class ServidorAssets
         }
     }
 
+    private static string LeerCuerpo(CoreWebView2WebResourceRequestedEventArgs e, int limite, out bool excedido)
+    {
+        excedido = false;
+        try
+        {
+            var flujo = e.Request.Content;
+            if (flujo == null) return "";
+            byte[] datos = EdicionTexto.LeerLimitado(flujo, limite);
+            if (datos.Length > limite) { excedido = true; return ""; }
+            return Encoding.UTF8.GetString(datos);
+        }
+        catch { return ""; }
+    }
+
+    private void AtenderGuardarTexto(CoreWebView2WebResourceRequestedEventArgs e)
+    {
+        if (!string.Equals(e.Request.Method, "POST", StringComparison.OrdinalIgnoreCase))
+        {
+            Responder(e, Encoding.UTF8.GetBytes("{\"ok\":false,\"mensaje\":\"Se requiere POST\"}"), "application/json", 405);
+            return;
+        }
+        string cuerpo = LeerCuerpo(e, EdicionTexto.MaximoCuerpoBytes, out bool excedido);
+        if (excedido)
+        {
+            Responder(e, Encoding.UTF8.GetBytes("{\"ok\":false,\"mensaje\":\"El contenido supera el límite permitido\"}"), "application/json", 413);
+            return;
+        }
+        string idInformado = "";
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(cuerpo);
+            if (doc.RootElement.TryGetProperty("id", out var id)) idInformado = id.GetString() ?? "";
+        }
+        catch { }
+        string actual;
+        ModoVista modo;
+        lock (_candado) { actual = _archivoActual; modo = _modoActual; }
+        string esperado = actual == "" ? "" : _media.IdPara(actual);
+        var (codigo, json) = EdicionTexto.Guardar(actual, modo, idInformado, esperado, cuerpo);
+        Responder(e, Encoding.UTF8.GetBytes(json), "application/json", codigo);
+    }
+
+    private void AtenderExtraerZip(CoreWebView2WebResourceRequestedEventArgs e)
+    {
+        if (!string.Equals(e.Request.Method, "POST", StringComparison.OrdinalIgnoreCase))
+        {
+            Responder(e, Encoding.UTF8.GetBytes("{\"ok\":false,\"mensaje\":\"Se requiere POST\"}"), "application/json", 405);
+            return;
+        }
+        string cuerpo = LeerCuerpo(e, 64 * 1024, out _);
+        string idInformado = "", nombre = "", ext = "";
+        int indice = -1;
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(cuerpo);
+            var raiz = doc.RootElement;
+            if (raiz.TryGetProperty("id", out var id)) idInformado = id.GetString() ?? "";
+            if (raiz.TryGetProperty("nombre", out var n)) nombre = n.GetString() ?? "";
+            if (raiz.TryGetProperty("ext", out var x)) ext = x.GetString() ?? "";
+            if (raiz.TryGetProperty("i", out var i) && i.TryGetInt32(out int v)) indice = v;
+        }
+        catch { }
+        string actual;
+        lock (_candado) { actual = _archivoActual; }
+        string esperado = actual == "" ? "" : _media.IdPara(actual);
+        var (codigo, json) = EdicionTexto.ExtraerCopia(actual, idInformado, esperado, indice, nombre, ext);
+        Responder(e, Encoding.UTF8.GetBytes(json), "application/json", codigo);
+    }
+
+    private void AtenderCarpetaZip(CoreWebView2WebResourceRequestedEventArgs e)
+    {
+        var uri = new Uri(e.Request.Uri);
+        string actual;
+        ModoVista modo;
+        lock (_candado) { actual = _archivoActual; modo = _modoActual; }
+        string id = ValorConsulta(uri.Query, "id");
+        if (modo != ModoVista.Zip || actual == "" || !File.Exists(actual) || id != _media.IdPara(actual))
+        {
+            Responder(e, Encoding.UTF8.GetBytes("{\"error\":\"El comprimido cambió o no está abierto\"}"), "application/json", 409);
+            return;
+        }
+        try
+        {
+            string carpeta = ValorConsulta(uri.Query, "carpeta");
+            string json = Contenedores.ListarCarpetaZipJson(actual, carpeta);
+            Responder(e, Encoding.UTF8.GetBytes(json), "application/json");
+        }
+        catch (Exception ex)
+        {
+            Responder(e, Encoding.UTF8.GetBytes("{\"error\":" + JsonEncoderEscape.Escape(ex.Message) + "}"), "application/json", 400);
+        }
+    }
+
+    /// <summary>Sirve los bytes originales sin conversión 3D, para la pestaña «Original».</summary>
+    private void AtenderOriginal(CoreWebView2WebResourceRequestedEventArgs e, string consulta)
+    {
+        string ruta;
+        lock (_candado) { ruta = _archivoActual; }
+        if (ruta == "" || !File.Exists(ruta))
+        {
+            Responder(e, Array.Empty<byte>(), "text/plain", 404);
+            return;
+        }
+        string id = ValorConsulta(consulta, "id");
+        if (id.Length > 0 && id != _media.IdPara(ruta))
+        {
+            Responder(e, Encoding.UTF8.GetBytes("El archivo cambió; cierra esta carga anterior"), "text/plain", 409);
+            return;
+        }
+        ServirArchivoFisico(e, ruta, TipoArchivo(ruta),
+            new List<(string, string)> { ("Cache-Control", "no-store") });
+    }
+
     /// <summary>Sirve una entrada INTERNA del comprimido actual sin descomprimir al disco.</summary>
     private void ServirZipInterno(CoreWebView2WebResourceRequestedEventArgs e, string ruta)
     {
@@ -332,7 +449,28 @@ public sealed class ServidorAssets
                 return;
             }
             byte[] datos = Contenedores.LeerEntrada(archivo, indice);
-            Responder(e, datos, TipoPorExt("." + ext.TrimStart('.')));
+            string tipo = TipoPorExt("." + ext.TrimStart('.'));
+            string rango = "";
+            try { if (e.Request.Headers.Contains("Range")) rango = e.Request.Headers.GetHeader("Range") ?? ""; } catch { }
+            if (rango.Length > 0)
+            {
+                if (!RangoHttp.Intentar(rango, datos.LongLength, out var parcial))
+                {
+                    var cab = new List<(string, string)> { ("Content-Range", $"bytes */{datos.LongLength}") };
+                    e.Response = CrearRespuesta(e, new MemoryStream(), tipo, 416, cab);
+                    return;
+                }
+                int largo = (int)(parcial.Hasta - parcial.Desde + 1);
+                byte[] trozo = new byte[largo];
+                Buffer.BlockCopy(datos, (int)parcial.Desde, trozo, 0, largo);
+                Responder(e, trozo, tipo, 206, new List<(string, string)>
+                {
+                    ("Accept-Ranges", "bytes"),
+                    ("Content-Range", $"bytes {parcial.Desde}-{parcial.Hasta}/{datos.LongLength}")
+                });
+                return;
+            }
+            Responder(e, datos, tipo);
         }
         catch (FileNotFoundException ex)
         {
@@ -697,6 +835,7 @@ public sealed class ServidorAssets
         {
             200 => "OK",
             202 => "Accepted",
+            206 => "Partial Content",
             404 => "Not Found",
             409 => "Conflict",
             _ => "Error"

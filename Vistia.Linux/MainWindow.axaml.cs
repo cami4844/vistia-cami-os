@@ -223,6 +223,15 @@ public partial class MainWindow : Window
                     _servidor.ZipVolver();
                     RefrescarTrasNav();
                     break;
+                case "abrir-extraido":
+                    string copiaExtraida = raiz.TryGetProperty("ruta", out var rc) ? rc.GetString() ?? "" : "";
+                    if (!string.IsNullOrWhiteSpace(copiaExtraida) && File.Exists(copiaExtraida))
+                    {
+                        AbrirRutas(new[] { copiaExtraida });
+                        _indice = _rutas.Count - 1;
+                        MostrarActual();
+                    }
+                    break;
                 case "carpeta-abrir":
                     if (_servidor.CarpetaInterna(raiz.GetProperty("nombre").GetString() ?? "")) RefrescarTrasNav();
                     break;

@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-w+bhftuuhiDb8E7ZfUprmWvm9/R/uD2npGzBh+r0PsM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self'; worker-src 'self' blob:; object-src 'none'; form-action 'none'; base-uri 'self'; frame-ancestors 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-w+bhftuuhiDb8E7ZfUprmWvm9/R/uD2npGzBh+r0PsM=' 'sha256-KYKrCr5UwyVMjNE7vmn2icnTrAnuSbzS/WUS8YXrSYQ=' 'sha256-KQVpca9XvYNr3vviBUEADLTkAeODTxh54yr0DMKAVPA='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self'; worker-src 'self' blob:; object-src 'none'; form-action 'none'; base-uri 'self'; frame-ancestors 'none'">
 <title>Vistia</title>
-<link rel="stylesheet" href="/css/tintero.css?v=131">
-<link rel="stylesheet" href="/css/media.css?v=131">
-<link rel="stylesheet" href="/css/minecraft.css?v=131">
+<link rel="stylesheet" href="/css/tintero.css?v=134">
+<link rel="stylesheet" href="/css/media.css?v=134">
+<link rel="stylesheet" href="/css/minecraft.css?v=134">
 <script src="/js/jszip.min.js"></script>
 <script src="/js/lodash.min.js"></script>
 <script src="/js/highlight.min.js"></script>
@@ -36,15 +36,15 @@
     <div class="barra-izq">
         <span class="marca-vistia" aria-hidden="true">V</span>
         <div class="barra-nav" role="group" aria-label="Historial de navegación">
-            <button id="nav-atras" type="button" class="nav-btn" aria-label="Atrás" title="Atrás (Alt+← · botón lateral del ratón)" disabled><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14.5 6.5L9 12l5.5 5.5"/></svg></button>
-            <button id="nav-adelante" type="button" class="nav-btn" aria-label="Adelante" title="Adelante (Alt+→ · botón lateral del ratón)" disabled><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9.5 6.5L15 12l-5.5 5.5"/></svg></button>
-            <button id="nav-subir" type="button" class="nav-btn" aria-label="Subir de carpeta" title="Subir a la carpeta superior" disabled><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 19V5.5M6.5 11L12 5.5 17.5 11"/></svg></button>
+            <button id="nav-atras" type="button" class="nav-btn" aria-label="Atrás" title="Atrás (Alt+← · botón lateral del ratón)" disabled><span class="ico" aria-hidden="true" style="--ico:url('/iconos/atras.svg')"></span></button>
+            <button id="nav-adelante" type="button" class="nav-btn" aria-label="Adelante" title="Adelante (Alt+→ · botón lateral del ratón)" disabled><span class="ico" aria-hidden="true" style="--ico:url('/iconos/adelante.svg')"></span></button>
+            <button id="nav-subir" type="button" class="nav-btn" aria-label="Subir de carpeta" title="Subir a la carpeta superior" disabled><span class="ico" aria-hidden="true" style="--ico:url('/iconos/subir.svg')"></span></button>
         </div>
     </div>
     <nav id="migas" class="migas" aria-label="Ubicación del archivo"></nav>
     <div class="barra-der">
-        <span id="compatibilidad" role="status" hidden></span>
-        <button id="volver" type="button" hidden></button>
+        <span id="compatibilidad" role="status" hidden><span class="ico" aria-hidden="true" style="--ico:url('/iconos/compatibilidad.svg')"></span><span class="rotulo"></span></span>
+        <button id="volver" type="button" hidden><span class="ico" aria-hidden="true" style="--ico:url('/iconos/volver.svg')"></span><span class="rotulo"></span></button>
     </div>
 </header>
 <main id="pantalla"></main>

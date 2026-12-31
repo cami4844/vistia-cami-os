@@ -32,6 +32,165 @@ public static class Convertidor3d
         }
     }
 
+    /// <summary>Metadatos originales de un STL sin convertirlo ni cargar todo el binario en memoria.</summary>
+    public static string? Metadatos(string ruta, string ext)
+    {
+        if (!string.Equals(ext, "stl", StringComparison.OrdinalIgnoreCase)) return null;
+        try
+        {
+            var fi = new FileInfo(ruta);
+            if (!fi.Exists || fi.Length == 0) return null;
+            float minX = float.MaxValue, minY = float.MaxValue, minZ = float.MaxValue;
+            float maxX = float.MinValue, maxY = float.MinValue, maxZ = float.MinValue;
+            void Punto(float x, float y, float z)
+            {
+                if (!Finite(x, y, z)) return;
+                minX = Math.Min(minX, x); maxX = Math.Max(maxX, x);
+                minY = Math.Min(minY, y); maxY = Math.Max(maxY, y);
+                minZ = Math.Min(minZ, z); maxZ = Math.Max(maxZ, z);
+            }
+
+            using var fs = new FileStream(ruta, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            byte[] cab = new byte[84];
+            int leido = fs.Read(cab, 0, cab.Length);
+            int n = leido >= 84 ? BitConverter.ToInt32(cab, 80) : 0;
+            bool binario = leido >= 84 && n > 0 && 84 + (long)n * 50 <= fi.Length;
+            int triangulos = 0;
+            int vertices = 0;
+
+            if (binario)
+            {
+                triangulos = Math.Min(n, MaximoTriangulos);
+                fs.Seek(84, SeekOrigin.Begin);
+                byte[] reg = new byte[50];
+                for (int i = 0; i < triangulos; i++)
+                {
+                    if (fs.Read(reg, 0, 50) < 50) { triangulos = i; break; }
+                    for (int v = 0; v < 3; v++)
+                        Punto(BitConverter.ToSingle(reg, 12 + v * 12),
+                              BitConverter.ToSingle(reg, 16 + v * 12),
+                              BitConverter.ToSingle(reg, 20 + v * 12));
+                }
+            }
+            else
+            {
+                fs.Position = 0;
+                using var sr = new StreamReader(fs, Encoding.ASCII);
+                string? linea;
+                while ((linea = sr.ReadLine()) != null)
+                {
+                    if (linea.StartsWith("facet normal", StringComparison.OrdinalIgnoreCase)) triangulos++;
+                    else if (linea.TrimStart().StartsWith("vertex ", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var p = linea.Trim().Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+                        if (p.Length >= 4 && Flotante(p[1], out float x) && Flotante(p[2], out float y) && Flotante(p[3], out float z))
+                        { Punto(x, y, z); vertices++; }
+                    }
+                    if (triangulos >= MaximoTriangulos) break;
+                }
+                if (triangulos == 0) triangulos = vertices / 3;
+            }
+
+            string hdr = "";
+            for (int i = 0; i < Math.Min(80, leido); i++)
+            {
+                byte b = cab[i];
+                if (b == 0) break;
+                hdr += b >= 32 && b < 127 ? (char)b : ' ';
+            }
+            hdr = hdr.Trim();
+            string bbox = vertices > 0 || binario
+                ? ",\"min\":[" + Numero(minX) + "," + Numero(minY) + "," + Numero(minZ) + "],\"max\":[" +
+                  Numero(maxX) + "," + Numero(maxY) + "," + Numero(maxZ) + "]"
+                : "";
+            return "{\"formato\":\"STL " + (binario ? "binario" : "ASCII") + "\",\"binario\":" +
+                (binario ? "true" : "false") + ",\"triangulos\":" + triangulos + ",\"tam\":" + fi.Length +
+                ",\"encabezado\":" + JsonEncoderEscape.Escape(hdr) + bbox +
+                ",\"unidades\":\"no declaradas en el formato STL\"}";
+        }
+        catch { return null; }
+    }
+
+    /// <summary>Metadatos ligeros de un G-code de impresión 3D, sin ejecutar nada.</summary>
+    public static string? MetadatosGcode(string ruta)
+    {
+        try
+        {
+            var fi = new FileInfo(ruta);
+            if (!fi.Exists || fi.Length == 0) return null;
+            float x = 0, y = 0, z = 0, e = 0;
+            bool relXYZ = false, relE = false, inches = false;
+            float minX = float.MaxValue, minY = float.MaxValue, minZ = float.MaxValue;
+            float maxX = float.MinValue, maxY = float.MinValue, maxZ = float.MinValue;
+            int capas = 0, segmentos = 0, lineas = 0;
+            double filamento = 0, segundos = 0, avance = 1800.0;
+            float ultimaZ = float.NaN;
+            using var sr = new StreamReader(new FileStream(ruta, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete), Encoding.UTF8);
+            string? linea;
+            while ((linea = sr.ReadLine()) != null && lineas < 250_000)
+            {
+                lineas++;
+                int comentario = linea.IndexOf(';');
+                if (comentario >= 0) linea = linea.Substring(0, comentario);
+                linea = linea.Trim();
+                if (linea.Length == 0) continue;
+                var p = linea.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+                bool movimiento = false;
+                float? nx = null, ny = null, nz = null, ne = null, nf = null;
+                foreach (string token in p)
+                {
+                    char letra = char.ToUpperInvariant(token[0]);
+                    if (!Flotante(token.Substring(1), out float valor)) continue;
+                    if (letra == 'G' && (int)valor == 90) relXYZ = false;
+                    else if (letra == 'G' && (int)valor == 91) relXYZ = true;
+                    else if (letra == 'M' && (int)valor == 82) relE = false;
+                    else if (letra == 'M' && (int)valor == 83) relE = true;
+                    else if (letra == 'G' && ((int)valor == 20 || (int)valor == 21)) inches = (int)valor == 20;
+                    else if (letra == 'G' && ((int)valor == 0 || (int)valor == 1 || (int)valor == 2 || (int)valor == 3)) movimiento = true;
+                    else if (letra == 'X') nx = valor;
+                    else if (letra == 'Y') ny = valor;
+                    else if (letra == 'Z') nz = valor;
+                    else if (letra == 'E') ne = valor;
+                    else if (letra == 'F') nf = valor;
+                }
+                if (inches) { if (nx.HasValue) nx *= 25.4f; if (ny.HasValue) ny *= 25.4f; if (nz.HasValue) nz *= 25.4f; if (ne.HasValue) ne *= 25.4f; if (nf.HasValue) nf *= 25.4f; }
+                if (nf.HasValue && nf.Value > 0) avance = nf.Value;
+                float x2 = nx.HasValue ? (relXYZ ? x + nx.Value : nx.Value) : x;
+                float y2 = ny.HasValue ? (relXYZ ? y + ny.Value : ny.Value) : y;
+                float z2 = nz.HasValue ? (relXYZ ? z + nz.Value : nz.Value) : z;
+                float e2 = ne.HasValue ? (relE ? e + ne.Value : ne.Value) : e;
+                if (movimiento)
+                {
+                    double distancia = Math.Sqrt(Math.Pow(x2 - x, 2) + Math.Pow(y2 - y, 2) + Math.Pow(z2 - z, 2));
+                    segundos += distancia / Math.Max(1.0, avance) * 60.0;
+                }
+                if (movimiento && e2 > e + 0.0001f)
+                {
+                    filamento += e2 - e;
+                    if (segmentos < MaximoTriangulos * 4) segmentos++;
+                    Punto(ref minX, ref maxX, x2); Punto(ref minY, ref maxY, y2); Punto(ref minZ, ref maxZ, z2);
+                    if (float.IsNaN(ultimaZ) || MathF.Abs(z2 - ultimaZ) > 0.01f) { capas++; ultimaZ = z2; }
+                }
+                x = x2; y = y2; z = z2; e = e2;
+            }
+            string bbox = segmentos > 0
+                ? ",\"min\":[" + Numero(minX) + "," + Numero(minY) + "," + Numero(minZ) + "],\"max\":[" +
+                  Numero(maxX) + "," + Numero(maxY) + "," + Numero(maxZ) + "]"
+                : "";
+            return "{\"formato\":\"G-code de impresión 3D\",\"capas\":" + capas + ",\"segmentos\":" + segmentos +
+                ",\"filamentoMm\":" + Math.Round(filamento, 1).ToString("0.0", CultureInfo.InvariantCulture) +
+                ",\"tiempoSeg\":" + (int)Math.Round(segundos) +
+                ",\"tam\":" + fi.Length + bbox + ",\"unidades\":\"milímetros (G21) o pulgadas (G20) según el archivo\"}";
+        }
+        catch { return null; }
+    }
+
+    private static void Punto(ref float minimo, ref float maximo, float valor)
+    {
+        minimo = Math.Min(minimo, valor);
+        maximo = Math.Max(maximo, valor);
+    }
+
     private static byte[]? DeStl(string ruta)
     {
         var datos = File.ReadAllBytes(ruta);

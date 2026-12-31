@@ -26,11 +26,24 @@ public sealed class GeneradorEstado
             // La carpeta ya emite su propio volverCarpeta; el resto de modos lo
             // hereda cuando se abren desde el explorador de carpetas de Vistia.
             string volver = volverCarpeta && modo != ModoVista.Carpeta ? ",\"volverCarpeta\":true" : "";
+            bool editable = EdicionTexto.EsEditable(ruta, modo, deteccion);
             string extra = volver + ",\"tam\":" + tamaño +
+                ",\"editable\":" + (editable ? "true" : "false") +
                 ",\"nivel\":" + JsonEncoderEscape.Escape(PreviewRouter.NivelClave(deteccion.Nivel)) +
                 ",\"nivelTexto\":" + JsonEncoderEscape.Escape(PreviewRouter.NivelTexto(deteccion.Nivel)) +
                 ",\"formatoDetectado\":" + JsonEncoderEscape.Escape(deteccion.Formato) +
                 ",\"deteccion\":" + JsonEncoderEscape.Escape(deteccion.Origen);
+            if (!editable && File.Exists(ruta) && EdicionTexto.EsEditableExtension(Path.GetExtension(ruta)) &&
+                tamaño > EdicionTexto.MaximoEditableBytes)
+                extra += ",\"edicionAviso\":\"Archivo mayor que 4 MB: solo lectura para proteger el original\"";
+            if (modo == ModoVista.Modelo3d)
+            {
+                string ext3d = Path.GetExtension(ruta).TrimStart('.').ToLowerInvariant();
+                string? meta3d = ext3d is "gcode" or "gco" or "nc"
+                    ? Convertidor3d.MetadatosGcode(ruta)
+                    : Convertidor3d.Metadatos(ruta, ext3d);
+                if (meta3d != null) extra += ",\"meta3d\":" + meta3d;
+            }
             if (!string.IsNullOrWhiteSpace(deteccion.Aviso)) extra += ",\"avisoCompatibilidad\":" + JsonEncoderEscape.Escape(deteccion.Aviso);
             return json.Substring(0, cierre) + extra + json.Substring(cierre);
         }

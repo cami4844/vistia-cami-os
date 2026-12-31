@@ -42,6 +42,7 @@ public partial class PreviewWindow : Window
     private bool _ajusteAspectoPermitido = true;
     private bool _menuNativoAbierto;
     private int _giroImagen;
+    private bool _imagenOriginal;
     private bool _reflejoHorizontal;
     private bool _reflejoVertical;
     private bool _skinMinecraftPosible;
@@ -180,7 +181,7 @@ public partial class PreviewWindow : Window
         string extraNavegador = usarCdp ? " --remote-debugging-port=" + puertoCdp : "";
         // Con CDP se usa una carpeta de datos propia: el navegador en ejecución de
         // la instancia instalada no admite argumentos distintos (0x8007139F).
-        if (usarCdp) carpetaUsuario += "-qa";
+        if (usarCdp) carpetaUsuario += "-qa-" + puertoCdp;
         var opciones = new Microsoft.Web.WebView2.Core.CoreWebView2EnvironmentOptions
         {
             AdditionalBrowserArguments = "--autoplay-policy=no-user-gesture-required" + extraNavegador
@@ -391,6 +392,10 @@ public partial class PreviewWindow : Window
                     break;
                 case "zip-volver":
                     _controlador.ZipVolver();
+                    break;
+                case "abrir-extraido":
+                    string copia = raiz.TryGetProperty("ruta", out var rutaCopia) ? rutaCopia.GetString() ?? "" : "";
+                    if (!string.IsNullOrWhiteSpace(copia) && File.Exists(copia)) _controlador.AbrirRutaDirecta(copia);
                     break;
                 case "carpeta-abrir":
                     _controlador.CarpetaInterna(raiz.GetProperty("nombre").GetString() ?? "");
@@ -609,6 +614,7 @@ public partial class PreviewWindow : Window
         _vistaAlterna = false;
         _dividiendo = false;
         _enSkinMinecraft = false;
+        _imagenOriginal = false;
         _skinMinecraftPosible = EsPngCompatibleMinecraft(ruta, modo);
         ActualizarControlesVista();
         ActualizarMenuImagen();
@@ -797,6 +803,8 @@ public partial class PreviewWindow : Window
             // tamaño natural de la imagen para ajustar la ventana
             if (fuente is BitmapSource bs && bs.PixelWidth > 0)
             {
+                _metaBase += "  |  " + bs.PixelWidth + " × " + bs.PixelHeight + " px";
+                ActualizarMeta();
                 AjustarPorAspecto(bs.PixelWidth, bs.PixelHeight);
             }
             PresentarAlFrente();
@@ -1078,6 +1086,11 @@ public partial class PreviewWindow : Window
         Visibility visImagen = esImagen ? Visibility.Visible : Visibility.Collapsed;
         BImagen.Visibility = visImagen;
         BMImagen.Visibility = visImagen;
+        TabsImagen.Visibility = visImagen;
+        BTabVista.FontWeight = !_imagenOriginal ? FontWeights.SemiBold : FontWeights.Normal;
+        BTabOriginal.FontWeight = _imagenOriginal ? FontWeights.SemiBold : FontWeights.Normal;
+        BMImagen.IsEnabled = !_imagenOriginal;
+        BImagen.IsEnabled = !_imagenOriginal;
 
         Visibility visCodigo = (esHtml || esMd) ? Visibility.Visible : Visibility.Collapsed;
         Visibility visDividir = esHtml ? Visibility.Visible : Visibility.Collapsed;
@@ -1388,9 +1401,28 @@ public partial class PreviewWindow : Window
         AplicarTransformacionImagen();
     }
 
+    private void TabImagenVista_Click(object sender, RoutedEventArgs e)
+    {
+        if (_modo != ModoVista.ImagenNativa || _enSkinMinecraft) return;
+        _imagenOriginal = false;
+        ActualizarControlesVista();
+        AplicarTransformacionImagen();
+        ActualizarMeta();
+    }
+
+    private void TabImagenOriginal_Click(object sender, RoutedEventArgs e)
+    {
+        if (_modo != ModoVista.ImagenNativa || _enSkinMinecraft) return;
+        _imagenOriginal = true;
+        Img.LayoutTransform = null;
+        ActualizarControlesVista();
+        ActualizarMeta();
+    }
+
     private void AplicarTransformacionImagen()
     {
         if (_modo != ModoVista.ImagenNativa) return;
+        if (_imagenOriginal) { Img.LayoutTransform = null; return; }
         var grupo = new TransformGroup();
         grupo.Children.Add(new ScaleTransform(_escala * (_reflejoHorizontal ? -1 : 1), _escala * (_reflejoVertical ? -1 : 1)));
         grupo.Children.Add(new RotateTransform(_giroImagen));
@@ -1430,6 +1462,7 @@ public partial class PreviewWindow : Window
     private void ActualizarMeta()
     {
         TMeta.Text = (_fijado ? "FIJADA · Desfija para cerrar  |  " : "") + _metaBase +
+            (_imagenOriginal && _modo == ModoVista.ImagenNativa ? "  |  Original sin transformar" : "") +
             (_fijado ? "" : "  |  Espacio/Esc cierra · ←/→ archivo · Alt+←/→ historial");
     }
 

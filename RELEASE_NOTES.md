@@ -1,3 +1,35 @@
+# Vistia 1.3.1
+
+**Vistia · Powered by Cami-OS** — ampliación aditiva sobre 1.3.0. Ninguna capacidad anterior se elimina ni se reescribe: se añaden pestañas «Vista previa» / «Original», edición acotada de texto, navegación por carpetas internas de ZIP y metadatos de STL.
+
+## Novedades
+
+- **Pestañas «Vista previa» y «Original»** en los visores visuales (imágenes web, skins Minecraft, modelos 3D, hojas/CSV, Markdown, PSD y tarjetas de binarios):
+  - Imágenes: vista limpia con girar ±90°, reflejos y restablecer; «Original» muestra la imagen sin transformar, sus píxeles y metadatos.
+  - Skins Minecraft: se conserva el visor 3D de personaje, animación y capas; «Original» muestra la textura PNG sin modelo.
+  - STL: vista 3D con giro y zoom, más metadatos originales (ASCII o binario, triángulos, encabezado, límites de la caja y unidades no declaradas); «Original» muestra el código fuente del STL ASCII (hasta 256 KB) o metadatos con hex de los primeros 256 bytes en binario, sin cargar el archivo entero en la vista.
+  - CSV y binarios: «Original» muestra el texto original o un volcado hexagonal acotado, nunca ejecuta contenido.
+- **Edición integrada y segura**, solo para `.txt`, Markdown, código fuente y `.csv` (lista blanca de `Vistia.Core` y límite de 4 MB):
+  - Botón «Editar» arriba, «Guardar» con confirmación explícita y «Ctrl+S».
+  - Aviso claro si se cambia de archivo con cambios sin guardar; el texto anterior nunca se guarda sobre el archivo nuevo.
+  - Escritura atómica con conservación de BOM y saltos de línea; los demás formatos son estrictamente de solo lectura.
+- **Navegación real por carpetas dentro de ZIP** con índices de entrada originales, migas internas y límite de lectura directa de 64 MB sin extraer el paquete.
+- **«Extraer copia para editar»** en entradas editables de un comprimido: crea una copia en `%LOCALAPPDATA%\Vistia\extraidos\` y la abre para editar, sin modificar jamás el ZIP.
+- **Iconos SVG propios, uno por archivo** en `Assets/iconos/` (42 símbolos), teñidos por máscara CSS con el tema activo. Todas las barras, pestañas, botones, categorías y controles de imagen/skin usan esos archivos; ya no hay SVG en línea repetidos.
+- **Barra limpia y submenús «⋯»**: solo las dos pestañas «Vista previa» / «Original» y la acción principal permanecen a la vista; edición, extracción, información y apertura externa se agrupan en un submenú **⋯**. Lo mismo en la barra de imagen (girar ±90° visibles, reflejos y restablecer en **⋯**), código (búsqueda visible, resto en **⋯**), editor y controles de skin. Al estrechar la ventana se ocultan los textos dejando iconos con tooltip y, en ventanas muy pequeñas, las pestañas también pasan al submenú **⋯**: nada se amontona ni queda desordenado.
+- **G-code 3D (`.gcode`, `.gco`, `.nc`)**: visor de trayectorias con three.js, coloreado por capa, giro y zoom, rejilla y ejes X/Y/Z, panel de previsualización con **capas, tiempo estimado, filamento, segmentos y coordenadas X/Y/Z**, además de pestaña «Original» con el código fuente acotado. Se completa así la cobertura de 3D junto a STL, GLB, GLTF, OBJ, PLY, FBX, 3DS, DAE y 3MF, todos con ejes y coordenadas de su caja.
+- **Botón «Información»** en la barra del visor, disponible para todos los formatos: nombre, tamaño, modificación, formato detectado, compatibilidad, dimensiones, metadatos STL/G-code, resumen ZIP y datos de paquetes Minecraft, con acceso directo a abrir con la app del sistema.
+- **Paridad Windows / Linux** en el contrato de estado (`editable`, `meta3d`), endpoints locales (`/guardar-texto`, `/raw`, `/zip-carpeta`, `/zip-extraer`, `/iconos/`) y controles del visor web.
+
+## Seguridad y límites
+
+- Lista blanca por extensión + modo detectado + comprobación de NUL + máximo de 4 MB antes de habilitar edición.
+- Comprobación de `archivoId` en cada guardado para evitar sobrescribir un archivo que cambió mientras estaba abierto.
+- Los comprimidos siguen bloqueando rutas con traversal, razones de descompresión >200:1 y entradas >64 MB.
+- HTML y Markdown siguen saneados con DOMPurify y marcos aislados; CSP sin `'unsafe-inline'` en scripts.
+
+---
+
 # Vistia 1.3.0
 
 **Vistia · Powered by Cami-OS** — visor universal local para Windows y paquete Linux x64. Windows pasa a publicarse autocontenido y estrena el rediseño Asfalto/Lienzo y el teclado completo del visor.

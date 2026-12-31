@@ -140,6 +140,9 @@ export async function initModelo(estado, contenedor, esActual = () => true) {
         oscuro ? 0x3B424A : 0xB9BEB4, oscuro ? 0x23282E : 0xDDE1D8);
     rejilla.position.y = caja.min.y - centro.y;
     escena.add(rejilla);
+    const ejes = new THREE.AxesHelper(radio * 0.28);
+    ejes.position.set(0, rejilla.position.y, 0);
+    escena.add(ejes);
 
     // tamaño y bucle
     const ajustar = () => {
@@ -175,9 +178,24 @@ export async function initModelo(estado, contenedor, esActual = () => true) {
         orbita.update();
     });
 
+    const fm = n => n.toFixed(1);
+    const panel = document.createElement('div');
+    panel.className = 'modelo-panel';
+    const meta = estado.meta3d || {};
+    const filas = [
+        ['Formato', meta.formato || (ext.toUpperCase() + (estado.glb ? ' → GLB' : ''))],
+        ['Coordenadas X', fm(caja.min.x) + ' … ' + fm(caja.max.x)],
+        ['Coordenadas Y', fm(caja.min.y) + ' … ' + fm(caja.max.y)],
+        ['Coordenadas Z', fm(caja.min.z) + ' … ' + fm(caja.max.z)]
+    ];
+    if (meta.triangulos != null) filas.push(['Triángulos', meta.triangulos.toLocaleString('es')]);
+    if (meta.unidades) filas.push(['Unidades', meta.unidades]);
+    panel.innerHTML = '<div class="modelo-panel-titulo">Modelo 3D · coordenadas</div>' +
+        filas.map(f => '<div class="modelo-panel-fila"><strong>' + escapar(f[0]) + '</strong><span>' + escapar(f[1]) + '</span></div>').join('');
+    contenedor.appendChild(panel);
     const pista = document.createElement('div');
     pista.className = 'modelo-pista';
-    pista.textContent = 'Arrastra para girar · rueda para acercar · doble clic reinicia';
+    pista.textContent = 'Arrastra para girar · rueda para acercar · doble clic reinicia · ejes X/Y/Z';
     contenedor.appendChild(pista);
 
     avisarListo2();

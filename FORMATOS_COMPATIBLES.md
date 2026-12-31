@@ -85,7 +85,8 @@ Límites uniformes:
 | Formatos | Nivel | Implementación y límite |
 |---|---|---|
 | GLB/GLTF, FBX, 3DS, DAE, 3MF | PARCIAL | Three.js y loaders locales. Recursos externos de GLTF, materiales y extensiones pueden quedar limitados. |
-| STL, OBJ, PLY | PARCIAL | Parsers propios a GLB. OBJ admite índices negativos; PLY admite ASCII/binary_little_endian y usa índices base cero. PLY big-endian no se anuncia como compatible. |
+| STL, OBJ, PLY | PARCIAL | Parsers propios a GLB. OBJ admite índices negativos; PLY admite ASCII/binary_little_endian y usa índices base cero. PLY big-endian no se anuncia como compatible. STL muestra además metadatos ASCII/binario, triángulos y límites. |
+| G-code (`GCODE`, `GCO`, `NC`) | PARCIAL | Trazados de extrusión G0/G1/G2/G3 con three.js, coloreados por capa, metadatos de capas/segmentos/filamento y vista «Original» acotada a 256 KB. Arcos se aproximan por segmento y se omiten trayectos sin extrusión cuando hay extrusión. |
 | BLEND, USD/USDA/USDC/USDZ, STEP/STP, IFC | METADATOS | Sin render propietario integrado. |
 | NBT, MCA/MCR, SCHEM/SCHEMATIC, LITEMATIC | METADATOS | Reconocimiento y tarjeta; no hay todavía visor Java de terreno/schematics. |
 | Ejecutables PE/ELF y binarios desconocidos | METADATOS | Tarjeta y apertura externa. Vistia no los ejecuta como parte de la vista previa. |

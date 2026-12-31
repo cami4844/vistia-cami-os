@@ -461,8 +461,10 @@ public sealed class VistaController
             string esc(string s) => JsonEncoderEscape.Escape(s);
             string modoJs = modo.ToString().ToLowerInvariant();
             _servidor.NavJson = ConstruirNavJson();
+            bool editable = EdicionTexto.EsEditableExtension(z.Ext) && modo is ModoVista.Texto or ModoVista.Markdown or ModoVista.Hoja;
             string json = "{\"modo\":\"" + modoJs + "\",\"ext\":" + esc(z.Ext) + ",\"nombre\":" + esc(z.Nombre) +
                           ",\"zipi\":" + z.Indice + ",\"zipVolver\":1,\"zipNombre\":" + esc(Path.GetFileName(ruta)) +
+                          ",\"editable\":" + (editable ? "true" : "false") + ",\"editableDirecto\":false" +
                           ",\"tema\":\"" + _config.TemaEfectivo + "\",\"autogiro\":" + (_config.autogiro ? "true" : "false") + "}";
             _servidor.EstablecerEstadoDirecto(json);
             _historialValido = true;

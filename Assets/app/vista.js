@@ -1,8 +1,13 @@
 // Vistia - despachador de visores (todo local, cero internet)
+import { iconoHtml } from '/app/iconos.js';
+import { botonMas, panelMenu, conectarMenus } from '/app/menu.js';
 const pantalla = document.getElementById('pantalla');
 let estadoActual = null;
 let generacionMedia = 0;
 let generacionVista = 0;
+let vistaMarco = null;      // { pestana, editable, original, directo, estado }
+let edicion = null;         // { base, eol, activo, bloqueada, guardando }
+let estadoPendiente = null; // estado recibido mientras hay cambios sin guardar
 
 function origenTexto(estado) {
     return origen(estado);
@@ -22,6 +27,520 @@ function avisarListo() {
 
 function enviarAlHost(dato) {
     try { window.chrome?.webview?.postMessage(dato); } catch (e) { }
+}
+
+window.addEventListener('beforeunload', ev => {
+    if (hayCambiosSinGuardar()) { ev.preventDefault(); ev.returnValue = ''; }
+});
+
+// ---------- pestañas «Vista previa» / «Original» y edición ----------
+function cuerpoVista() {
+    return document.querySelector('#pantalla .vista-cuerpo') || pantalla;
+}
+
+function modosConOriginal(estado) {
+    if (!estado || estado.error) return false;
+    return ['imagenweb', 'skin', 'modelo3d', 'hoja', 'markdown', 'psd', 'tarjeta'].includes(estado.modo);
+}
+
+function puedeEditar(estado) {
+    return !!(estado && estado.editable && estado.zipi == null &&
+        estado.editableDirecto !== false && !estado.error);
+}
+
+function puedeExtraerCopia(estado) {
+    return !!(estado && estado.zipi != null && estado.editable && !estado.error);
+}
+
+function hayCambiosSinGuardar() {
+    return !!(edicion && edicion.activo && !edicion.bloqueada && edicion.area &&
+        edicion.area.value !== edicion.base);
+}
+
+function toast(texto) {
+    const nodo = document.createElement('div');
+    nodo.className = 'vista-toast';
+    nodo.setAttribute('role', 'status');
+    nodo.textContent = texto;
+    document.body.appendChild(nodo);
+    setTimeout(() => nodo.remove(), 4200);
+}
+
+function modalOpciones(titulo, mensaje, opciones) {
+    return new Promise(resolve => {
+        const capa = document.createElement('div');
+        capa.className = 'vista-modal';
+        capa.setAttribute('role', 'dialog');
+        capa.setAttribute('aria-modal', 'true');
+        capa.innerHTML = '<div class="vista-modal-caja"><h3></h3><p></p><div class="vista-modal-acciones"></div></div>';
+        capa.querySelector('h3').textContent = titulo;
+        capa.querySelector('p').textContent = mensaje;
+        const fila = capa.querySelector('.vista-modal-acciones');
+        let cerrada = false;
+        const elegir = valor => {
+            if (cerrada) return;
+            cerrada = true;
+            capa.remove();
+            resolve(valor);
+        };
+        for (const op of opciones) {
+            const boton = document.createElement('button');
+            boton.type = 'button';
+            boton.textContent = op.texto;
+            if (op.primario) boton.className = 'primario';
+            boton.addEventListener('click', () => elegir(op.valor));
+            fila.appendChild(boton);
+        }
+        document.body.appendChild(capa);
+        const primero = fila.querySelector('button');
+        if (primero) primero.focus();
+    });
+}
+
+let observadorBarra = null;
+
+function botonConIcono(tipo, valor, icono, texto, primario = false, titulo = '') {
+    return '<button type="button" class="' + (primario ? 'primario ' : '') + 'btn-icono" ' +
+        (tipo === 'pestana' ? 'data-pestana="' + valor + '" role="tab"' : 'data-accion="' + valor + '"') +
+        (titulo ? ' title="' + escapar(titulo) + '" aria-label="' + escapar(titulo) + '"' : '') + '>' +
+        iconoHtml(icono) + '<span class="rotulo">' + escapar(texto) + '</span></button>';
+}
+
+function actualizarCompactacion() {
+    if (!vistaMarco || !vistaMarco.marco) return;
+    const barra = vistaMarco.marco.querySelector('.vista-barra');
+    if (!barra) return;
+    const ancho = barra.clientWidth;
+    vistaMarco.marco.classList.toggle('barra-compacta', ancho <= 740);
+    vistaMarco.marco.classList.toggle('barra-micro', ancho <= 470);
+}
+
+function modalInfo(estado) {
+    if (!estado) return;
+    const filas = [];
+    const añadir = (clave, valor) => {
+        if (valor == null || valor === '') return;
+        filas.push('<div class="info-fila"><strong>' + escapar(clave) + '</strong><span>' + escapar(String(valor)) + '</span></div>');
+    };
+    añadir('Archivo', estado.nombre);
+    añadir('Extensión', estado.ext ? '.' + estado.ext : 'sin extensión');
+    añadir('Tamaño', tamHumano(estado.tam));
+    añadir('Modificado', estado.modif);
+    añadir('Vista', estado.modo);
+    añadir('Formato detectado', estado.formatoDetectado);
+    añadir('Detección', estado.deteccion);
+    añadir('Compatibilidad', estado.nivelTexto);
+    añadir('Aviso', estado.avisoCompatibilidad);
+    añadir('Dimensiones', estado.ancho && estado.alto ? estado.ancho + ' × ' + estado.alto + ' px' : '');
+    añadir('Fotogramas', estado.fotogramas > 1 ? estado.fotogramas : '');
+    añadir('Formato original', estado.formatoOriginal);
+    añadir('Edición', estado.editable ? (estado.zipi != null ? 'copia extraíble del comprimido' : 'permitida hasta 4 MB') : 'solo lectura');
+    if (estado.edicionAviso) añadir('Aviso de edición', estado.edicionAviso);
+    if (estado.zipNombre) añadir('Comprimido', estado.zipNombre + (estado.zipi != null ? ' · entrada #' + estado.zipi : ''));
+    if (estado.total != null) añadir('Entradas', estado.total + (estado.totalParcial ? ' (parcial)' : ''));
+    if (estado.des != null) añadir('Descomprimido', tamHumano(estado.des));
+    if (estado.com != null) añadir('Comprimido', tamHumano(estado.com));
+    if (estado.inseguras > 0) añadir('Rutas bloqueadas', estado.inseguras);
+    if (estado.tablas) añadir('Tablas SQLite', estado.tablas.length);
+    const m3 = estado.meta3d;
+    if (m3) {
+        añadir('Formato 3D', m3.formato);
+        añadir('Triángulos', m3.triangulos != null ? m3.triangulos.toLocaleString('es') : '');
+        añadir('Capas', m3.capas != null ? m3.capas : '');
+        añadir('Segmentos', m3.segmentos != null ? m3.segmentos.toLocaleString('es') : '');
+        añadir('Filamento estimado', m3.filamentoMm != null ? m3.filamentoMm + ' mm' : '');
+        if (m3.tiempoSeg != null) {
+            const h = Math.floor(m3.tiempoSeg / 3600), min = Math.floor((m3.tiempoSeg % 3600) / 60), s = m3.tiempoSeg % 60;
+            añadir('Tiempo estimado', (h ? h + ' h ' : '') + (h || min ? min + ' min ' : '') + s + ' s');
+        }
+        añadir('Encabezado', m3.encabezado);
+        añadir('Unidades', m3.unidades);
+        if (m3.min && m3.max) añadir('Límites (bbox)', 'min ' + m3.min.join(', ') + ' · max ' + m3.max.join(', '));
+    }
+    const mc = estado.mc;
+    if (mc) {
+        añadir('Paquete Minecraft', mc.name || mc.worldName || estado.nombre);
+        añadir('Descripción', mc.description || mc.kind);
+        añadir('Versión', mc.version || mc.minEngineVersion);
+        añadir('Cargador', mc.loader || mc.modId);
+        if (mc.warnings && mc.warnings.length) añadir('Avisos MC', mc.warnings.join(' · '));
+    }
+    const capa = document.createElement('div');
+    capa.className = 'vista-modal';
+    capa.setAttribute('role', 'dialog');
+    capa.setAttribute('aria-modal', 'true');
+    capa.innerHTML = '<div class="vista-modal-caja vista-info">' +
+        '<h3>' + iconoHtml('info') + ' Información del archivo</h3>' +
+        '<div class="info-lista">' + filas.join('') + '</div>' +
+        '<div class="vista-modal-acciones"></div></div>';
+    const fila = capa.querySelector('.vista-modal-acciones');
+    if (!estado.zipi) {
+        const abrir = document.createElement('button');
+        abrir.type = 'button';
+        abrir.textContent = 'Abrir con la app del sistema';
+        abrir.addEventListener('click', () => { cerrarInfo(); enviarAlHost({ cmd: 'abrir' }); });
+        fila.appendChild(abrir);
+    }
+    const cerrar = document.createElement('button');
+    cerrar.type = 'button';
+    cerrar.className = 'primario';
+    cerrar.textContent = 'Cerrar';
+    cerrar.addEventListener('click', cerrarInfo);
+    fila.appendChild(cerrar);
+    function cerrarInfo() { capa.remove(); }
+    capa.addEventListener('click', ev => { if (ev.target === capa) cerrarInfo(); });
+    document.body.appendChild(capa);
+    cerrar.focus();
+}
+
+function sincronizarBarra() {
+    if (!vistaMarco || !vistaMarco.marco) return;
+    const pestanaActiva = edicion && edicion.activo ? null : vistaMarco.pestana;
+    const etiquetaEditar = edicion && edicion.activo ? 'Salir de edición' : 'Editar';
+    vistaMarco.marco.querySelectorAll('[data-pestana]').forEach(b => {
+        b.classList.toggle('activa', b.dataset.pestana === pestanaActiva);
+        b.disabled = !!(edicion && edicion.activo && !hayCambiosSinGuardar());
+    });
+    vistaMarco.marco.querySelectorAll('[data-accion="editar"] .rotulo').forEach(r => { r.textContent = etiquetaEditar; });
+    vistaMarco.marco.querySelectorAll('[data-panel="vista"] .menu-item').forEach(b => {
+        if (b.dataset.menuAccion === 'editar') b.querySelector('.menu-texto').textContent = etiquetaEditar;
+        if (b.dataset.menuAccion === 'previo' || b.dataset.menuAccion === 'original')
+            b.classList.toggle('activo', b.dataset.menuAccion === pestanaActiva);
+    });
+}
+
+function ejecutarAccionBarra(valor) {
+    if (!vistaMarco || !estadoActual) return;
+    switch (valor) {
+        case 'previo':
+        case 'original':
+            if (valor === vistaMarco.pestana) return;
+            if (edicion && edicion.activo) { confirmarSalidaEdicion(() => cambiarPestana(valor)); return; }
+            cambiarPestana(valor);
+            break;
+        case 'editar':
+            if (edicion && edicion.activo) confirmarSalidaEdicion(() => salirDeEdicion());
+            else abrirEdicion(estadoActual);
+            break;
+        case 'extraer': extraerCopiaZip(estadoActual); break;
+        case 'info': modalInfo(estadoActual); break;
+        case 'abrir': enviarAlHost({ cmd: 'abrir' }); break;
+    }
+}
+
+function prepararMarco(estado) {
+    if (observadorBarra) { observadorBarra.disconnect(); observadorBarra = null; }
+    const conOriginal = modosConOriginal(estado);
+    const conEditar = puedeEditar(estado);
+    const conExtraer = puedeExtraerCopia(estado);
+    const marco = document.createElement('div');
+    marco.className = 'vista-marco';
+    const tabs = conOriginal
+        ? '<div class="vista-tabs" role="tablist" aria-label="Vistas del archivo">' +
+          botonConIcono('pestana', 'previo', 'vista-previa', 'Vista previa', false, 'Vista previa') +
+          botonConIcono('pestana', 'original', 'original', 'Original', false, 'Ver archivo original') +
+          '</div>'
+        : '';
+    const acciones = (conEditar
+        ? botonConIcono('accion', 'editar', 'editar', 'Editar', true, 'Editar este archivo') : '') +
+        botonMas('vista', 'Más acciones');
+    const items = [];
+    if (conOriginal) {
+        items.push({ clave: 'previo', icono: 'vista-previa', texto: 'Vista previa', activo: true });
+        items.push({ clave: 'original', icono: 'original', texto: 'Original', activo: false });
+    }
+    if (conEditar) items.push({ clave: 'editar', icono: 'editar', texto: 'Editar', activo: false });
+    if (conExtraer) items.push({ clave: 'extraer', icono: 'extraer', texto: 'Extraer copia para editar' });
+    items.push({ clave: 'info', icono: 'info', texto: 'Información del archivo' });
+    if (!estado.zipi) items.push({ clave: 'abrir', icono: 'editor-externo', texto: 'Abrir con la app del sistema' });
+    marco.innerHTML = '<div class="vista-barra">' + tabs +
+        '<div class="vista-acciones">' + acciones + '</div>' +
+        panelMenu('vista', items) +
+        (estado.edicionAviso ? '<span class="vista-aviso-accion">' + escapar(estado.edicionAviso) + '</span>' : '') +
+        '</div><div class="vista-cuerpo"></div>';
+    pantalla.replaceChildren(marco);
+    vistaMarco = { pestana: 'previo', editable: conEditar || conExtraer, original: conOriginal,
+        directo: conEditar, estado, marco };
+    conectarMenus(marco, ejecutarAccionBarra);
+    marco.querySelectorAll('.vista-tabs button[data-pestana], .vista-acciones button[data-accion="editar"]').forEach(boton => {
+        boton.addEventListener('click', () => {
+            if (boton.dataset.pestana) ejecutarAccionBarra(boton.dataset.pestana);
+            else ejecutarAccionBarra('editar');
+        });
+    });
+    sincronizarBarra();
+    actualizarCompactacion();
+    if (window.ResizeObserver) {
+        observadorBarra = new ResizeObserver(actualizarCompactacion);
+        observadorBarra.observe(marco.querySelector('.vista-barra'));
+    }
+}
+
+function cambiarPestana(nombre) {
+    if (!vistaMarco || !estadoActual) return;
+    detenerVisores();
+    vistaMarco.pestana = nombre;
+    sincronizarBarra();
+    ejecutarVista(() => nombre === 'original' ? renderOriginal(estadoActual)
+        : mostrarEstado(estadoActual, true), estadoActual);
+}
+
+function confirmarSalidaEdicion(despues) {
+    if (!hayCambiosSinGuardar()) { edicion = null; despues(); return; }
+    const nombre = estadoActual?.nombre || 'este archivo';
+    modalOpciones('Cambios sin guardar', 'Tienes cambios sin guardar en ' + nombre + '. ¿Qué quieres hacer?', [
+        { valor: 'guardar', texto: 'Guardar cambios', primario: true },
+        { valor: 'descartar', texto: 'Descartar cambios' },
+        { valor: 'cancelar', texto: 'Cancelar' }
+    ]).then(async opcion => {
+        if (opcion === 'cancelar') return;
+        if (opcion === 'descartar') { edicion = null; despues(); return; }
+        if (await guardarEdicion(false)) { edicion = null; despues(); }
+    });
+}
+
+function salirDeEdicion() {
+    if (!vistaMarco) return;
+    edicion = null;
+    vistaMarco.pestana = 'previo';
+    sincronizarBarra();
+    ejecutarVista(() => mostrarEstado(estadoActual, true), estadoActual);
+}
+
+function normalizarEOL(texto, eol) {
+    return eol === '\r\n' ? texto.replace(/\r\n|\r|\n/g, '\r\n') : texto.replace(/\r\n|\r/g, '\n');
+}
+
+async function guardarEdicion(confirma = true) {
+    if (!edicion || !edicion.activo) return false;
+    if (edicion.bloqueada) { toast('El archivo cambió; no se puede guardar esta edición.'); return false; }
+    if (edicion.guardando) return false;
+    const nombre = estadoActual?.nombre || 'este archivo';
+    if (confirma) {
+        const respuesta = await modalOpciones('Confirmar guardado',
+            '¿Guardar los cambios en ' + nombre + '? Se sobrescribirá el archivo original.', [
+            { valor: 'guardar', texto: 'Guardar', primario: true },
+            { valor: 'cancelar', texto: 'Cancelar' }
+        ]);
+        if (respuesta !== 'guardar') return false;
+    }
+    edicion.guardando = true;
+    edicion.estado.textContent = 'Guardando…';
+    edicion.estado.classList.remove('cambiado');
+    try {
+        const texto = normalizarEOL(edicion.area.value, edicion.eol);
+        const respuesta = await fetch('/guardar-texto', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            cache: 'no-store',
+            body: JSON.stringify({ id: estadoActual.archivoId || '', texto })
+        });
+        const datos = await respuesta.json();
+        if (!respuesta.ok || !datos.ok) throw new Error(datos.mensaje || 'HTTP ' + respuesta.status);
+        if (datos.archivoId) estadoActual.archivoId = datos.archivoId;
+        if (datos.tam != null) estadoActual.tam = datos.tam;
+        edicion.base = edicion.area.value;
+        edicion.estado.textContent = 'Guardado correctamente';
+        toast('Cambios guardados en ' + nombre);
+        return true;
+    } catch (error) {
+        edicion.estado.textContent = 'No se pudo guardar: ' + (error?.message || error);
+        edicion.estado.classList.add('cambiado');
+        toast('No se pudo guardar: ' + (error?.message || error));
+        return false;
+    } finally {
+        edicion.guardando = false;
+    }
+}
+
+async function abrirEdicion(estado) {
+    if (!puedeEditar(estado)) return;
+    const generacion = ++generacionVista;
+    let datos;
+    try { datos = await obtenerTexto(estado); }
+    catch (error) { toast('No se pudo leer el archivo para editarlo: ' + (error?.message || error)); return; }
+    if (generacion !== generacionVista) return;
+    if (datos.recortado) { toast('Archivo mayor que 4 MB: edición desactivada para proteger el original.'); return; }
+    detenerVisores();
+    const texto = datos.texto;
+    const eol = texto.includes('\r\n') ? '\r\n' : '\n';
+    cuerpoVista().innerHTML = '<div class="v-editor"><div class="editor-barra">' +
+        '<button type="button" class="primario" data-editor="guardar">' + iconoHtml('guardar') + '<span class="rotulo">Guardar</span></button>' +
+        botonMas('editor', 'Opciones de edición') +
+        panelMenu('editor', [
+            { clave: 'cancelar', icono: 'cancelar', texto: 'Salir de edición' },
+            { clave: 'info', icono: 'info', texto: 'Información del archivo' }
+        ]) +
+        '<span class="editor-estado">Sin cambios</span>' +
+        '<span class="editor-aviso">Solo texto plano · Ctrl+S guarda</span></div>' +
+        '<textarea spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Editor de texto"></textarea></div>';
+    const caja = cuerpoVista();
+    const area = caja.querySelector('textarea');
+    const indicador = caja.querySelector('.editor-estado');
+    area.value = texto.replace(/\r\n/g, '\n');
+    edicion = { base: area.value, eol, area, estado: indicador, activo: true, bloqueada: false, guardando: false };
+    area.addEventListener('input', () => {
+        const cambiado = area.value !== edicion.base;
+        indicador.textContent = cambiado ? 'Cambios sin guardar' : 'Sin cambios';
+        indicador.classList.toggle('cambiado', cambiado);
+    });
+    area.addEventListener('keydown', ev => {
+        if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && (ev.key === 's' || ev.key === 'S')) {
+            ev.preventDefault(); ev.stopPropagation();
+            guardarEdicion(true);
+        }
+    }, true);
+    caja.querySelector('[data-editor="guardar"]').addEventListener('click', () => guardarEdicion(true));
+    conectarMenus(caja.querySelector('.editor-barra'), clave => {
+        if (clave === 'cancelar') confirmarSalidaEdicion(() => salirDeEdicion());
+        else if (clave === 'info') modalInfo(estadoActual);
+    });
+    sincronizarBarra();
+    area.focus();
+    avisarListo();
+}
+
+function origenRaw(estado) {
+    const id = estado.archivoId || '';
+    const sufijo = id ? '?id=' + encodeURIComponent(id) : '';
+    return estado.zipi != null
+        ? '/zipfile/' + estado.zipi + '/' + encodeURIComponent(estado.ext || '') + sufijo
+        : '/raw/' + encodeURIComponent(estado.ext || '') + sufijo;
+}
+
+async function leerBytesAcotados(url, max) {
+    const respuesta = await fetch(url, { headers: { Range: 'bytes=0-' + (max - 1) }, cache: 'no-store' });
+    if (!respuesta.ok && respuesta.status !== 416) throw new Error('HTTP ' + respuesta.status);
+    const buf = await respuesta.arrayBuffer();
+    return new Uint8Array(buf);
+}
+
+function hexDe(bytes) {
+    let salida = '';
+    for (let fila = 0; fila < bytes.length; fila += 16) {
+        const trozo = bytes.slice(fila, fila + 16);
+        const offsets = fila.toString(16).padStart(8, '0');
+        const hex = Array.from(trozo, b => b.toString(16).padStart(2, '0')).join(' ').padEnd(47, ' ');
+        const ascii = Array.from(trozo, b => b >= 32 && b < 127 ? String.fromCharCode(b) : '.').join('');
+        salida += offsets + '  ' + hex + '  |' + ascii + '|\n';
+    }
+    return salida;
+}
+
+function filaMeta(clave, valor) {
+    if (valor == null || valor === '') return '';
+    return '<div><strong>' + escapar(clave) + '</strong><span>' + escapar(String(valor)) + '</span></div>';
+}
+
+async function renderOriginal(estado, seguir = () => true) {
+    const generacion = ++generacionVista;
+    const vigente = () => seguir() && generacion === generacionVista;
+    const meta = [];
+    meta.push(filaMeta('Archivo', estado.nombre));
+    if (estado.ext) meta.push(filaMeta('Extensión', '.' + estado.ext));
+    if (estado.tam != null) meta.push(filaMeta('Tamaño', tamHumano(estado.tam)));
+    if (estado.modif) meta.push(filaMeta('Modificado', estado.modif));
+    if (estado.formatoDetectado) meta.push(filaMeta('Formato detectado', estado.formatoDetectado));
+    if (estado.deteccion) meta.push(filaMeta('Detección', estado.deteccion));
+    if (estado.nivelTexto) meta.push(filaMeta('Compatibilidad', estado.nivelTexto));
+    if (estado.ancho && estado.alto) meta.push(filaMeta('Dimensiones', estado.ancho + ' × ' + estado.alto + ' px'));
+    if (estado.fotogramas > 1) meta.push(filaMeta('Fotogramas', estado.fotogramas));
+    if (estado.formatoOriginal) meta.push(filaMeta('Formato original', estado.formatoOriginal));
+    if (estado.zipNombre) meta.push(filaMeta('Dentro de', estado.zipNombre));
+    const m3 = estado.meta3d;
+    if (m3) {
+        if (m3.formato) meta.push(filaMeta('Formato 3D', m3.formato));
+        if (m3.triangulos != null) meta.push(filaMeta('Triángulos', m3.triangulos.toLocaleString('es')));
+        if (m3.encabezado) meta.push(filaMeta('Encabezado', m3.encabezado));
+        if (m3.unidades) meta.push(filaMeta('Unidades', m3.unidades));
+        if (m3.min && m3.max) meta.push(filaMeta('Límites (bbox)',
+            'min ' + m3.min.join(', ') + ' · max ' + m3.max.join(', ')));
+    }
+    const titulo = estado.modo === 'skin' ? 'Textura original de la skin'
+        : estado.modo === 'modelo3d' ? (['gcode', 'gco', 'nc'].includes((estado.ext || '').toLowerCase()) ? 'G-code original' : 'Archivo 3D original')
+        : estado.modo === 'imagenweb' ? 'Imagen original sin transformar'
+        : estado.modo === 'markdown' ? 'Markdown original'
+        : (estado.ext === 'csv' ? 'CSV original' : 'Contenido original');
+    cuerpoVista().innerHTML = '<div class="original-panel">' +
+        '<h2 class="original-titulo">' + escapar(titulo) + '</h2>' +
+        '<p class="original-nota"></p>' +
+        '<div class="original-meta">' + meta.join('') + '</div>' +
+        '<div class="original-contenido"></div></div>';
+    const cuerpo = cuerpoVista();
+    const nota = cuerpo.querySelector('.original-nota');
+    const contenido = cuerpo.querySelector('.original-contenido');
+    try {
+        if (estado.modo === 'imagenweb' || estado.modo === 'skin') {
+            nota.textContent = estado.modo === 'skin'
+                ? 'Textura PNG original tal como viene en el archivo, sin modelo 3D ni transformaciones.'
+                : 'Imagen original sin rotar ni reflejar; usa la pestaña «Vista previa» para girarla.';
+            const img = document.createElement('img');
+            img.className = 'original-img';
+            img.alt = 'Original de ' + (estado.nombre || 'archivo');
+            img.src = estado.src || origen(estado);
+            img.onload = () => {
+                if (!vigente()) return;
+                const extra = filaMeta('Píxeles originales', img.naturalWidth + ' × ' + img.naturalHeight + ' px');
+                if (extra) cuerpo.querySelector('.original-meta').insertAdjacentHTML('beforeend', extra);
+            };
+            contenido.appendChild(img);
+        } else if (estado.modo === 'markdown' || (estado.modo === 'hoja' && (estado.ext || '').toLowerCase() === 'csv')) {
+            nota.textContent = 'Texto original del archivo, sin interpretar ni convertir.';
+            const datos = await obtenerTexto(estado);
+            if (!vigente()) return;
+            const pre = document.createElement('pre');
+            pre.className = 'original-pre';
+            pre.textContent = datos.texto;
+            if (datos.recortado) nota.textContent += ' (se muestran los primeros 4 MB)';
+            contenido.appendChild(pre);
+        } else if (estado.modo === 'modelo3d' &&
+            ((estado.ext || '').toLowerCase() === 'gcode' || (estado.ext || '').toLowerCase() === 'gco' || (estado.ext || '').toLowerCase() === 'nc' || (m3 && m3.binario === false))) {
+            nota.textContent = (estado.ext || '').toLowerCase() === 'gcode' || (estado.ext || '').toLowerCase() === 'gco' || (estado.ext || '').toLowerCase() === 'nc'
+                ? 'Código G original (primeros 256 KB para no saturar la vista).'
+                : 'Código fuente del STL ASCII (primeros 256 KB para no saturar la vista).';
+            const bytes = await leerBytesAcotados(origenRaw(estado), 262144);
+            if (!vigente()) return;
+            const texto = new TextDecoder('utf-8', { fatal: false }).decode(bytes);
+            const pre = document.createElement('pre');
+            pre.className = 'original-pre';
+            pre.textContent = texto;
+            contenido.appendChild(pre);
+        } else {
+            nota.textContent = 'Metadatos y primeros 256 bytes del archivo original (vista acotada, sin ejecutar contenido).';
+            const bytes = await leerBytesAcotados(origenRaw(estado), 256);
+            if (!vigente()) return;
+            const pre = document.createElement('pre');
+            pre.className = 'original-pre original-hex';
+            pre.textContent = bytes.length ? hexDe(bytes) : '(archivo vacío)';
+            contenido.appendChild(pre);
+        }
+    } catch (error) {
+        if (vigente()) {
+            const aviso = document.createElement('div');
+            aviso.className = 'original-error';
+            aviso.textContent = 'No se pudo leer el original: ' + (error?.message || error);
+            contenido.appendChild(aviso);
+        }
+    }
+}
+
+async function extraerCopiaZip(estado) {
+    if (!puedeExtraerCopia(estado)) return;
+    try {
+        const respuesta = await fetch('/zip-extraer', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            cache: 'no-store',
+            body: JSON.stringify({ id: estado.archivoId || '', i: estado.zipi,
+                ext: estado.ext || '', nombre: estado.nombre || '' })
+        });
+        const datos = await respuesta.json();
+        if (!respuesta.ok || !datos.ok) throw new Error(datos.mensaje || 'HTTP ' + respuesta.status);
+        toast('Copia extraída: ' + (datos.nombre || 'archivo') + '. El ZIP original no se modifica.');
+        enviarAlHost({ cmd: 'abrir-extraido', ruta: datos.ruta });
+    } catch (error) {
+        toast('No se pudo extraer la copia: ' + (error?.message || error));
+    }
 }
 
 // ---------- barra de navegación (historial real, migas y volver) ----------
@@ -68,12 +587,12 @@ function actualizarVolver(estado) {
     if (!volver) return;
     if (estado.zipVolver) {
         volver.hidden = false;
-        volver.textContent = 'Volver a ' + (estado.zipNombre || 'el comprimido');
+        volver.querySelector('.rotulo').textContent = 'Volver a ' + (estado.zipNombre || 'el comprimido');
         volver.title = 'Volver a la lista del comprimido';
         volver.onclick = () => enviarAlHost({ cmd: 'zip-volver' });
     } else if (estado.volverCarpeta) {
         volver.hidden = false;
-        volver.textContent = 'Volver a la carpeta';
+        volver.querySelector('.rotulo').textContent = 'Volver a la carpeta';
         volver.title = 'Volver a la carpeta anterior';
         volver.onclick = () => enviarAlHost({ cmd: 'carpeta-volver' });
     } else {
@@ -192,25 +711,10 @@ function tamHumano(b) {
     return (b / 1073741824).toFixed(2) + ' GB';
 }
 
-// ---------- iconos (línea propia, 24×24, trazo uniforme, un solo color) ----------
-const ICONOS = {
-    imagen: '<rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9" r="1.8"/><path d="M3 17l5-5 4 4 3-3 6 6"/>',
-    musica: '<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>',
-    video: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9l5 3-5 3z"/>',
-    pdf: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M9.5 16.5c2.2-.4 3.6-1.6 4.5-3.5"/><path d="M9.5 12.5h5"/>',
-    documento: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M9 12h6M9 15h6M9 18h4"/>',
-    hoja: '<rect x="3.5" y="3.5" width="17" height="17" rx="2.5"/><path d="M3.5 9h17M3.5 15h17M9 3.5v17M15 3.5v17"/>',
-    presentacion: '<rect x="3" y="4" width="18" height="13" rx="2.5"/><path d="M12 17v4M8 21h8"/><path d="M10 8l4.5 2.5L10 13z"/>',
-    comprimido: '<rect x="6" y="3" width="12" height="18" rx="2"/><path d="M12 3v3M12 8v2.5M12 13v2.5"/><rect x="9.5" y="16" width="5" height="3" rx="1"/>',
-    modelo: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/>',
-    fuente: '<path d="M6 19L11 5h2l5 14"/><path d="M8.5 14h7"/>',
-    texto: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M9 13h6M9 17h4"/>',
-    carpeta: '<path d="M3.5 6.5a2 2 0 0 1 2-2h4l2.2 2.2h6.8a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5.5a2 2 0 0 1-2-2z"/>',
-    archivo: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M12 11v6M9.5 14.5L12 17l2.5-2.5"/>'
-};
+// ---------- iconos: un archivo SVG propio por símbolo en /iconos/ ----------
 function svgIcono(cat) {
-    const d = ICONOS[cat] || ICONOS.archivo;
-    return '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' + d + '</svg>';
+    const mapa = { modelo: 'modelo3d' };
+    return iconoHtml(mapa[cat] || cat || 'archivo', 'ico-grande');
 }
 
 function categoria(ext) {
@@ -223,6 +727,7 @@ function categoria(ext) {
         xlsx: 'hoja', xls: 'hoja', csv: 'hoja', tsv: 'hoja', ods: 'hoja', pptx: 'presentacion', ppt: 'presentacion',
         zip: 'comprimido', rar: 'comprimido', '7z': 'comprimido', jar: 'comprimido', apk: 'comprimido', gz: 'comprimido',
         glb: 'modelo', gltf: 'modelo', obj: 'modelo', stl: 'modelo', ply: 'modelo', fbx: 'modelo', '3ds': 'modelo', dae: 'modelo', '3mf': 'modelo',
+        gcode: 'modelo', gco: 'modelo', nc: 'modelo',
         ttf: 'fuente', otf: 'fuente', woff: 'fuente', woff2: 'fuente',
         md: 'texto', txt: 'texto', log: 'texto', json: 'texto', xml: 'texto', html: 'texto', js: 'texto', py: 'texto', cs: 'texto', java: 'texto', css: 'texto'
     };
@@ -233,14 +738,18 @@ function categoria(ext) {
 
 async function visorImagen(estado, seguir = () => true) {
     if (!seguir()) return;
-    pantalla.innerHTML = '<div class="v-imagen"><div class="imagen-herramientas" role="toolbar" aria-label="Transformar imagen">' +
-        '<button type="button" data-accion="izquierda" title="Girar 90 grados a la izquierda">Girar −90°</button>' +
-        '<button type="button" data-accion="derecha" title="Girar 90 grados a la derecha">Girar +90°</button>' +
-        '<button type="button" data-accion="horizontal" aria-pressed="false">Reflejo horizontal</button>' +
-        '<button type="button" data-accion="vertical" aria-pressed="false">Reflejo vertical</button>' +
-        '<button type="button" data-accion="restablecer" disabled>Restablecer</button></div>' +
+    cuerpoVista().innerHTML = '<div class="v-imagen"><div class="imagen-herramientas" role="toolbar" aria-label="Transformar imagen">' +
+        '<button type="button" data-accion="izquierda" title="Girar 90 grados a la izquierda" aria-label="Girar −90°">' + iconoHtml('girar-izquierda') + '<span class="rotulo">Girar −90°</span></button>' +
+        '<button type="button" data-accion="derecha" title="Girar 90 grados a la derecha" aria-label="Girar +90°">' + iconoHtml('girar-derecha') + '<span class="rotulo">Girar +90°</span></button>' +
+        botonMas('imagen', 'Más transformaciones') +
+        panelMenu('imagen', [
+            { clave: 'horizontal', icono: 'reflejo-h', texto: 'Reflejo horizontal', titulo: 'Reflejo horizontal' },
+            { clave: 'vertical', icono: 'reflejo-v', texto: 'Reflejo vertical', titulo: 'Reflejo vertical' },
+            { clave: 'restablecer', icono: 'restablecer', texto: 'Restablecer imagen', titulo: 'Restablecer' }
+        ]) + '</div>' +
         '<div class="imagen-lienzo"><img alt="Vista previa de ' + escapar(estado.nombre || 'imagen') + '"></div></div>';
-    const imagen = pantalla.querySelector('img');
+    const barra = cuerpoVista().querySelector('.imagen-herramientas');
+    const imagen = cuerpoVista().querySelector('img');
     await new Promise((resolve, reject) => {
         imagen.onload = () => resolve();
         imagen.onerror = () => reject(new Error('No se pudo decodificar la imagen con este motor'));
@@ -248,18 +757,14 @@ async function visorImagen(estado, seguir = () => true) {
         if (imagen.complete && imagen.naturalWidth > 0) resolve();
     });
     if (!seguir()) return;
-    let giro = 0, horizontal = 1, vertical = 1;
-    const restablecer = pantalla.querySelector('[data-accion="restablecer"]');
+    const previo = estado.__imgTransform || {};
+    let giro = previo.giro || 0, horizontal = previo.horizontal || 1, vertical = previo.vertical || 1;
     function aplicar() {
         imagen.style.transform = 'rotate(' + giro + 'deg) scale(' + horizontal + ',' + vertical + ')';
-        restablecer.disabled = giro === 0 && horizontal === 1 && vertical === 1;
-        pantalla.querySelector('[data-accion="horizontal"]').setAttribute('aria-pressed', horizontal < 0 ? 'true' : 'false');
-        pantalla.querySelector('[data-accion="vertical"]').setAttribute('aria-pressed', vertical < 0 ? 'true' : 'false');
+        estado.__imgTransform = { giro, horizontal, vertical };
     }
-    pantalla.querySelector('.imagen-herramientas').addEventListener('click', ev => {
-        const boton = ev.target.closest('button[data-accion]');
-        if (!boton) return;
-        switch (boton.dataset.accion) {
+    function ejecutar(accion) {
+        switch (accion) {
             case 'izquierda': giro = (giro - 90 + 360) % 360; break;
             case 'derecha': giro = (giro + 90) % 360; break;
             case 'horizontal': horizontal *= -1; break;
@@ -267,17 +772,20 @@ async function visorImagen(estado, seguir = () => true) {
             case 'restablecer': giro = 0; horizontal = vertical = 1; break;
         }
         aplicar();
-    });
+    }
+    barra.querySelectorAll(':scope > button[data-accion]').forEach(b => b.addEventListener('click', () => ejecutar(b.dataset.accion)));
+    conectarMenus(barra, ejecutar);
+    aplicar();
 }
 
 async function visorMedia(estado, seguir = () => true) {
     const { Reproductor } = await import('/app/media/Reproductor.js');
     if (!seguir()) return;
-    new Reproductor(estado, pantalla, origen(estado));
+    new Reproductor(estado, cuerpoVista(), origen(estado));
 }
 
 function visorPdf(estado) {
-    pantalla.innerHTML = '<div class="v-pdf"><iframe src="' + origen(estado) + '" title="pdf"></iframe></div>';
+    cuerpoVista().innerHTML = '<div class="v-pdf"><iframe src="' + origen(estado) + '" title="pdf"></iframe></div>';
 }
 
 const LANGS = {
@@ -317,15 +825,24 @@ async function copiarCodigo(texto, boton) {
         document.body.appendChild(area); area.select();
         document.execCommand('copy'); area.remove();
     }
-    boton.textContent = 'Copiado';
-    setTimeout(() => { boton.textContent = 'Copiar'; }, 1300);
+    const rotulo = boton.querySelector('.menu-texto') || boton.querySelector('.rotulo') || boton;
+    rotulo.textContent = 'Copiado';
+    setTimeout(() => { rotulo.textContent = 'Copiar'; }, 1300);
 }
 
-async function visorTexto(estado, destino = pantalla, seguir = () => true) {
+async function visorTexto(estado, destino = cuerpoVista(), seguir = () => true) {
     const datos = await obtenerTexto(estado);
     if (!seguir()) return;
     const texto = datos.texto;
-    destino.innerHTML = '<div class="v-codigo"><div class="codigo-herramientas"><div class="cod-buscar-caja"><svg class="cod-buscar-ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input type="search" placeholder="Buscar en el código" aria-label="Buscar en el código" autocomplete="off" spellcheck="false"><span class="cod-buscar-linea" aria-hidden="true"></span></div><button type="button" class="cod-buscar">Siguiente</button><span class="cod-conteo" role="status"></span><span class="cod-espacio"></span><button type="button" class="cod-envolver">Ajustar líneas</button><button type="button" class="cod-copiar">Copiar</button><button type="button" class="cod-editor">Abrir en editor</button></div><div class="codigo-aviso"></div><pre><code></code></pre></div>';
+    destino.innerHTML = '<div class="v-codigo"><div class="codigo-herramientas"><div class="cod-buscar-caja">' + iconoHtml('buscar', 'cod-buscar-ico') + '<input type="search" placeholder="Buscar en el código" aria-label="Buscar en el código" autocomplete="off" spellcheck="false"><span class="cod-buscar-linea" aria-hidden="true"></span></div>' +
+        '<span class="cod-conteo" role="status"></span><span class="cod-espacio"></span>' +
+        botonMas('codigo', 'Herramientas de código') +
+        panelMenu('codigo', [
+            { clave: 'siguiente', icono: 'adelante', texto: 'Siguiente coincidencia' },
+            { clave: 'envolver', icono: 'envolver', texto: 'Ajustar líneas' },
+            { clave: 'copiar', icono: 'copiar', texto: 'Copiar código' },
+            { clave: 'editor', icono: 'editor-externo', texto: 'Abrir en Visual Studio Code' }
+        ]) + '</div><div class="codigo-aviso"></div><pre><code></code></pre></div>';
     const caja = destino.querySelector('.v-codigo');
     const code = caja.querySelector('code');
     const aviso = caja.querySelector('.codigo-aviso');
@@ -366,15 +883,17 @@ async function visorTexto(estado, destino = pantalla, seguir = () => true) {
     }
     busqueda.addEventListener('input', () => buscar(false));
     busqueda.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); buscar(true); } });
-    caja.querySelector('.cod-buscar').onclick = () => buscar(true);
-    caja.querySelector('.cod-copiar').onclick = ev => copiarCodigo(texto, ev.currentTarget);
-    caja.querySelector('.cod-envolver').onclick = ev => {
-        caja.classList.toggle('envolver');
-        ev.currentTarget.textContent = caja.classList.contains('envolver') ? 'Sin ajuste' : 'Ajustar líneas';
-    };
-    caja.querySelector('.cod-editor').onclick = () => {
-        try { window.chrome?.webview?.postMessage({ cmd: 'abrir-editor' }); } catch (e) { }
-    };
+    conectarMenus(caja.querySelector('.codigo-herramientas'), clave => {
+        if (clave === 'siguiente') buscar(true);
+        else if (clave === 'copiar') copiarCodigo(texto, caja.querySelector('[data-menu-accion="copiar"]'));
+        else if (clave === 'envolver') {
+            caja.classList.toggle('envolver');
+            caja.querySelector('[data-menu-accion="envolver"] .menu-texto').textContent =
+                caja.classList.contains('envolver') ? 'Sin ajuste de líneas' : 'Ajustar líneas';
+        } else if (clave === 'editor') {
+            try { window.chrome?.webview?.postMessage({ cmd: 'abrir-editor' }); } catch (e) { }
+        }
+    });
 }
 
 function crearMarcoHtml(estado) {
@@ -388,14 +907,14 @@ function crearMarcoHtml(estado) {
 }
 
 function visorHtml(estado) {
-    pantalla.innerHTML = '<div class="v-html"><div class="html-aviso">Vista estática aislada: JavaScript, formularios y red desactivados. Abre Código para ver la fuente o Dividir para ver ambas.</div><div class="html-contenido"></div></div>';
-    pantalla.querySelector('.html-contenido').appendChild(crearMarcoHtml(estado));
+    cuerpoVista().innerHTML = '<div class="v-html"><div class="html-aviso">Vista estática aislada: JavaScript, formularios y red desactivados. Abre Código para ver la fuente o Dividir para ver ambas.</div><div class="html-contenido"></div></div>';
+    cuerpoVista().querySelector('.html-contenido').appendChild(crearMarcoHtml(estado));
 }
 
 async function dividirHtml(estado) {
-    pantalla.innerHTML = '<div class="v-html-dividido"><section><div class="html-seccion">Página</div><div class="html-lado"></div></section><section><div class="html-seccion">Código fuente</div><div class="codigo-lado"></div></section></div>';
-    pantalla.querySelector('.html-lado').appendChild(crearMarcoHtml(estado));
-    await visorTexto(estado, pantalla.querySelector('.codigo-lado'));
+    cuerpoVista().innerHTML = '<div class="v-html-dividido"><section><div class="html-seccion">Página</div><div class="html-lado"></div></section><section><div class="html-seccion">Código fuente</div><div class="codigo-lado"></div></section></div>';
+    cuerpoVista().querySelector('.html-lado').appendChild(crearMarcoHtml(estado));
+    await visorTexto(estado, cuerpoVista().querySelector('.codigo-lado'));
 }
 
 function limpiarHtmlMarkdown(html) {
@@ -425,8 +944,8 @@ async function visorMarkdown(estado, seguir = () => true) {
     if (!respuesta.ok) throw new Error('No se pudo leer el Markdown (HTTP ' + respuesta.status + ')');
     const texto = await respuesta.text();
     if (!seguir()) return;
-    pantalla.innerHTML = '<div class="v-markdown"></div>';
-    const caja = pantalla.firstChild;
+    cuerpoVista().innerHTML = '<div class="v-markdown"></div>';
+    const caja = cuerpoVista().firstChild;
     const limpio = limpiarHtmlMarkdown(window.marked.parse(texto));
     caja.innerHTML = limpio;
     caja.querySelectorAll('a[href]').forEach(a => {
@@ -442,9 +961,9 @@ async function visorDocx(estado, seguir = () => true) {
     if (estado.textoDocx && estado.textoDocx.length) {
         let parrafos = '';
         for (const p of estado.textoDocx) parrafos += '<p>' + escapar(p) + '</p>';
-        pantalla.innerHTML = '<div class="v-docx-texto"><div class="aviso-propio">Texto completo al instante · visor propio de Vistia</div>' +
+        cuerpoVista().innerHTML = '<div class="v-docx-texto"><div class="aviso-propio">Texto completo al instante · visor propio de Vistia</div>' +
             '<button class="boton-formato" type="button">Ver con formato</button><div class="docx-parrafos">' + parrafos + '</div></div>';
-        pantalla.querySelector('.boton-formato').onclick = () => renderDocxCompleto(estado);
+        cuerpoVista().querySelector('.boton-formato').onclick = () => renderDocxCompleto(estado);
         avisarListo();
         return;
     }
@@ -453,8 +972,8 @@ async function visorDocx(estado, seguir = () => true) {
 
 async function renderDocxCompleto(estado, seguir = () => true) {
     if (!seguir()) return;
-    pantalla.innerHTML = '<div class="v-docx"></div>';
-    const caja = pantalla.firstChild;
+    cuerpoVista().innerHTML = '<div class="v-docx"></div>';
+    const caja = cuerpoVista().firstChild;
     try {
         const respuesta = await fetch(origen(estado));
         if (!respuesta.ok) throw new Error('No se pudo leer el documento (HTTP ' + respuesta.status + ')');
@@ -510,9 +1029,9 @@ async function visorHoja(estado, seguir = () => true) {
     const buf = await respuesta.arrayBuffer();
     if (!seguir()) return;
     const wb = window.XLSX.read(new Uint8Array(buf), { type: 'array' });
-    pantalla.innerHTML = '<div class="v-hoja"><div class="hoja-tabs"></div><div class="hoja-contenido"></div></div>';
-    const tabs = pantalla.querySelector('.hoja-tabs');
-    const contenido = pantalla.querySelector('.hoja-contenido');
+    cuerpoVista().innerHTML = '<div class="v-hoja"><div class="hoja-tabs"></div><div class="hoja-contenido"></div></div>';
+    const tabs = cuerpoVista().querySelector('.hoja-tabs');
+    const contenido = cuerpoVista().querySelector('.hoja-contenido');
     wb.SheetNames.forEach((nombre, i) => {
         const b = document.createElement('button');
         b.textContent = nombre;
@@ -527,12 +1046,12 @@ async function visorHoja(estado, seguir = () => true) {
 }
 
 async function visorSqlite(estado, seguir = () => true) {
-    pantalla.innerHTML = '<div class="v-sqlite"><div class="sqlite-tabs"></div><div class="sqlite-meta"></div><div class="sqlite-contenido"></div><div class="sqlite-pagina"><button type="button" class="sqlite-prev">Anterior</button><button type="button" class="sqlite-next">Siguiente</button></div></div>';
-    const tabs = pantalla.querySelector('.sqlite-tabs');
-    const meta = pantalla.querySelector('.sqlite-meta');
-    const contenido = pantalla.querySelector('.sqlite-contenido');
-    const prev = pantalla.querySelector('.sqlite-prev');
-    const next = pantalla.querySelector('.sqlite-next');
+    cuerpoVista().innerHTML = '<div class="v-sqlite"><div class="sqlite-tabs"></div><div class="sqlite-meta"></div><div class="sqlite-contenido"></div><div class="sqlite-pagina"><button type="button" class="sqlite-prev">Anterior</button><button type="button" class="sqlite-next">Siguiente</button></div></div>';
+    const tabs = cuerpoVista().querySelector('.sqlite-tabs');
+    const meta = cuerpoVista().querySelector('.sqlite-meta');
+    const contenido = cuerpoVista().querySelector('.sqlite-contenido');
+    const prev = cuerpoVista().querySelector('.sqlite-prev');
+    const next = cuerpoVista().querySelector('.sqlite-next');
     let actual = 0, offset = 0, ticket = 0;
     if (!(estado.tablas || []).length) {
         meta.textContent = 'No hay tablas ni vistas para mostrar';
@@ -589,9 +1108,9 @@ async function visorPptx(estado, seguir = () => true) {
         for (const l of estado.laminas) {
             listado += '<div class="lamina"><div class="lamina-n">Lámina ' + l.n + '</div><div class="lamina-t">' + escapar(l.t) + '</div></div>';
         }
-        pantalla.innerHTML = '<div class="v-pptx-texto"><div class="aviso-propio">Láminas al instante · visor propio de Vistia</div>' +
+        cuerpoVista().innerHTML = '<div class="v-pptx-texto"><div class="aviso-propio">Láminas al instante · visor propio de Vistia</div>' +
             '<button class="boton-formato" type="button">Ver las diapositivas</button><div class="laminas">' + listado + '</div></div>';
-        pantalla.querySelector('.boton-formato').onclick = () => renderPptxCompleto(estado);
+        cuerpoVista().querySelector('.boton-formato').onclick = () => renderPptxCompleto(estado);
         avisarListo();
         return;
     }
@@ -600,8 +1119,8 @@ async function visorPptx(estado, seguir = () => true) {
 
 async function renderPptxCompleto(estado, seguir = () => true) {
     if (!seguir()) return;
-    pantalla.innerHTML = '<div class="v-pptx"></div>';
-    const caja = pantalla.firstChild;
+    cuerpoVista().innerHTML = '<div class="v-pptx"></div>';
+    const caja = cuerpoVista().firstChild;
     try {
         const mod = await import('pptx-preview');
         if (!seguir()) return;
@@ -613,7 +1132,7 @@ async function renderPptxCompleto(estado, seguir = () => true) {
         visor.preview(buf);
     } catch (err) {
         if (!seguir()) return;
-        pantalla.innerHTML = '<div class="v-tarjeta"><div class="tarjeta">' + svgIcono('presentacion') +
+        cuerpoVista().innerHTML = '<div class="v-tarjeta"><div class="tarjeta">' + svgIcono('presentacion') +
             '<div class="n">Vista de PowerPoint no disponible para este archivo</div>' +
             '<div class="d">Pulsa Enter para abrirlo con PowerPoint</div></div></div>';
     }
@@ -626,8 +1145,8 @@ async function visorPsd(estado, seguir = () => true) {
         const lib = window.agPsd || window.agpsd;
         const psd = lib.readPsd(buf);
         if (psd.canvas) {
-            pantalla.innerHTML = '<div class="v-psd"><div class="psd-aviso">Vistia · visor propio de Photoshop (.psd)</div></div>';
-            const caja = pantalla.querySelector('.v-psd');
+            cuerpoVista().innerHTML = '<div class="v-psd"><div class="psd-aviso">Vistia · visor propio de Photoshop (.psd)</div></div>';
+            const caja = cuerpoVista().querySelector('.v-psd');
             psd.canvas.style.maxWidth = '100%';
             psd.canvas.style.maxHeight = 'calc(100vh - 90px)';
             psd.canvas.style.border = '1px solid var(--linea)';
@@ -646,9 +1165,9 @@ async function visorPsd(estado, seguir = () => true) {
             let listado = '';
             for (const c of capas) listado += '<div class="lamina"><div class="lamina-n">' + escapar(c.name) + '</div><div class="lamina-t">' + (c.type || 'capa') + '</div></div>';
             if (!listado) listado = '<div class="lamina"><div class="lamina-t">sin capas con nombre</div></div>';
-            pantalla.innerHTML = '<div class="v-pptx-texto"><div class="aviso-propio">Este PSD no trae imagen combinada; capas detectadas con el visor propio de Vistia</div>' +
+            cuerpoVista().innerHTML = '<div class="v-pptx-texto"><div class="aviso-propio">Este PSD no trae imagen combinada; capas detectadas con el visor propio de Vistia</div>' +
                 '<button class="boton-formato">Abrir con tu editor (Enter)</button><div class="laminas">' + listado + '</div></div>';
-            pantalla.querySelector('.boton-formato').onclick = () => {
+            cuerpoVista().querySelector('.boton-formato').onclick = () => {
                 try { window.chrome?.webview?.postMessage({ cmd: 'abrir' }); } catch (e) { }
             };
         }
@@ -659,52 +1178,128 @@ async function visorPsd(estado, seguir = () => true) {
 }
 
 async function visorZip(estado, seguir = () => true) {
+    const generacion = ++generacionVista;
+    const vigente = () => seguir() && generacion === generacionVista;
     if (estado.error) {
-        pantalla.innerHTML = '<div class="v-tarjeta"><div class="tarjeta">' + svgIcono('comprimido') +
+        cuerpoVista().innerHTML = '<div class="v-tarjeta"><div class="tarjeta">' + svgIcono('comprimido') +
             '<div class="n">No se pudo abrir el comprimido</div><div class="d">' + escapar(estado.error) + '</div></div></div>';
         return;
     }
-    let filas = '';
-    for (const f of (estado.filas || [])) {
-        const esCarpeta = f.m === 1 || /[\\\/]$/.test(f.n);
-        const clicable = !esCarpeta && f.i != null && f.s !== 0 && !f.a;
-        const aviso = f.a ? ' <span class="zip-bloqueada">' + escapar(f.a) + '</span>' : '';
-        filas += '<tr class="' + (clicable ? 'fila-abrir' : (f.a ? 'fila-bloqueada' : '')) + '"' +
-            (clicable ? ' tabindex="0" role="button" aria-label="Abrir ' + escapar(f.n) + '" data-i="' + f.i + '" data-e="' + escapar(f.e) + '" data-n="' + escapar(f.n) + '"' : '') +
-            '><td class="' + (esCarpeta ? 'carpeta' : '') + '">' + escapar(f.n) + aviso + '</td><td>' + tamHumano(f.t) + '</td><td>' + tamHumano(f.c) + '</td></tr>';
-    }
-    pantalla.innerHTML =
-        '<div class="v-zip"><div class="zip-cab">' + (estado.totalParcial ? 'Al menos ' : '') + escapar(estado.total) + ' entradas · descomprimido ' + tamHumano(estado.des) +
-        ' · comprimido ' + tamHumano(estado.com) +
-        (estado.omitidas > 0 ? ' · se muestran las primeras ' + escapar(estado.filas.length) : '') +
-        (estado.inseguras > 0 ? ' · ' + escapar(estado.inseguras) + ' rutas bloqueadas' : '') +
-        ' · lectura directa máxima 64 MB, sin extracción a disco</div>' +
-        '<div class="zip-lista"><table><thead><tr><th>Entrada</th><th>Tamaño</th><th>Comprimido</th></tr></thead><tbody>' + filas + '</tbody></table></div></div>';
+    cuerpoVista().innerHTML =
+        '<div class="v-zip"><div class="zip-cab"></div><div class="zip-ruta"></div>' +
+        '<div class="zip-lista"><table><thead><tr><th>Entrada</th><th>Tamaño</th><th>Comprimido</th></tr></thead><tbody></tbody></table></div></div>';
     if (estado.mc) {
         try {
             const modulo = await import('/app/minecraft.js');
-            if (!seguir()) return;
-            const lista = pantalla.querySelector('.zip-lista');
+            if (!vigente()) return;
+            const lista = cuerpoVista().querySelector('.zip-lista');
             const panel = modulo.crearMinecraftPanel(estado, lista);
-            if (panel) pantalla.querySelector('.v-zip').insertBefore(panel, lista);
+            if (panel) cuerpoVista().querySelector('.v-zip').insertBefore(panel, lista);
         } catch (e) {
-            // El panel Minecraft es un extra: si falla, la lista del ZIP sigue usable.
             enviarAlHost({ cmd: 'jserror', msg: 'Minecraft: ' + String((e && e.message) || e) });
         }
     }
-    // abrir entradas internas sin descomprimir (ratón y teclado)
-    const abrirFila = tr => {
-        enviarAlHost({
-            cmd: 'zip-abrir', i: parseInt(tr.dataset.i, 10),
-            ext: tr.dataset.e || '', nombre: tr.dataset.n || ''
+    function agruparPlano(prefijo) {
+        const carpetas = new Map();
+        const archivos = [];
+        for (const f of (estado.filas || [])) {
+            const normal = String(f.n || '').replace(/\\/g, '/');
+            if (prefijo && !normal.startsWith(prefijo)) continue;
+            const resto = prefijo ? normal.slice(prefijo.length) : normal;
+            if (!resto) continue;
+            const barra = resto.indexOf('/');
+            if (barra >= 0) {
+                const seg = resto.slice(0, barra);
+                if (seg) carpetas.set(seg, prefijo + seg + '/');
+                continue;
+            }
+            if (f.m === 1 || /[\\\/]$/.test(normal)) {
+                carpetas.set(resto, prefijo + resto + '/');
+                continue;
+            }
+            archivos.push({ ...f, n: resto });
+        }
+        return { subcarpetas: Array.from(carpetas, ([n, r]) => ({ n, r })).sort((a, b) =>
+            a.n.localeCompare(b.n, 'es', { sensitivity: 'base' })), filas: archivos };
+    }
+    function pintarMigas(carpeta) {
+        const z = cuerpoVista().querySelector('.zip-ruta');
+        const partes = carpeta.split('/').filter(Boolean);
+        let html = '<button type="button" data-r="" class="' + (carpeta ? '' : 'actual') + '">Raíz del comprimido</button>';
+        let acum = '';
+        partes.forEach((p, i) => {
+            acum += p + '/';
+            html += '<span class="zip-sep" aria-hidden="true">/</span>' +
+                '<button type="button" data-r="' + escapar(acum) + '" class="' + (i === partes.length - 1 ? 'actual' : '') + '">' + escapar(p) + '</button>';
         });
-    };
-    pantalla.querySelectorAll('tr.fila-abrir').forEach(tr => {
-        tr.onclick = () => abrirFila(tr);
-        tr.onkeydown = ev => {
-            if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); abrirFila(tr); }
-        };
-    });
+        if (carpeta) html += '<button type="button" data-subir="1" title="Subir un nivel">↑ Subir</button>';
+        z.innerHTML = html;
+        z.querySelectorAll('button[data-r]').forEach(b => {
+            if (b.classList.contains('actual')) return;
+            b.addEventListener('click', () => cargar(b.dataset.r || ''));
+        });
+        const subir = z.querySelector('button[data-subir]');
+        if (subir) subir.addEventListener('click', () => {
+            const recorte = carpeta.replace(/\/$/, '');
+            const ultima = recorte.lastIndexOf('/');
+            cargar(ultima < 0 ? '' : carpeta.slice(0, ultima + 1));
+        });
+    }
+    async function cargar(carpeta) {
+        let subcarpetas = [], filas = [], parcial = false, local = false;
+        try {
+            const url = '/zip-carpeta?carpeta=' + encodeURIComponent(carpeta) +
+                (estado.archivoId ? '&id=' + encodeURIComponent(estado.archivoId) : '');
+            const respuesta = await fetch(url, { cache: 'no-store' });
+            if (!respuesta.ok) throw new Error('HTTP ' + respuesta.status);
+            const datos = await respuesta.json();
+            if (datos.error) throw new Error(datos.error);
+            subcarpetas = datos.subcarpetas || [];
+            filas = datos.filas || [];
+            parcial = !!datos.parcial;
+        } catch (e) {
+            local = true;
+            const g = agruparPlano(carpeta);
+            subcarpetas = g.subcarpetas;
+            filas = g.filas;
+        }
+        if (!vigente()) return;
+        let html = '';
+        for (const c of subcarpetas) {
+            html += '<tr class="fila-carpeta" tabindex="0" role="button" aria-label="Abrir carpeta ' + escapar(c.n) +
+                '" data-r="' + escapar(c.r) + '"><td>' + svgIcono('carpeta') + escapar(c.n) +
+                '</td><td>Carpeta</td><td></td></tr>';
+        }
+        for (const f of filas) {
+            const clicable = f.i != null && f.s !== 0 && !f.a && f.m !== 1;
+            const aviso = f.a ? ' <span class="zip-bloqueada">' + escapar(f.a) + '</span>' : '';
+            html += '<tr class="' + (clicable ? 'fila-abrir' : (f.a ? 'fila-bloqueada' : '')) + '"' +
+                (clicable ? ' tabindex="0" role="button" aria-label="Abrir ' + escapar(carpeta + f.n) +
+                    '" data-i="' + f.i + '" data-e="' + escapar(f.e) + '" data-n="' + escapar(carpeta + f.n) + '"' : '') +
+                '><td>' + escapar(f.n) + aviso + '</td><td>' + tamHumano(f.t) + '</td><td>' + tamHumano(f.c) + '</td></tr>';
+        }
+        const cab = cuerpoVista().querySelector('.zip-cab');
+        cab.textContent = (estado.totalParcial ? 'Al menos ' : '') + escapar(estado.total) + ' entradas · descomprimido ' +
+            tamHumano(estado.des) + ' · comprimido ' + tamHumano(estado.com) +
+            ' · esta carpeta: ' + subcarpetas.length + ' carpetas, ' + filas.length + ' archivos' +
+            (estado.inseguras > 0 ? ' · ' + estado.inseguras + ' rutas bloqueadas' : '') +
+            (parcial || local || estado.omitidas > 0 ? ' · índice parcial' : '') +
+            ' · lectura directa máxima 64 MB, sin extraer al disco';
+        cuerpoVista().querySelector('.zip-lista tbody').innerHTML = html || '<tr><td colspan="3">Carpeta vacía</td></tr>';
+        pintarMigas(carpeta);
+        const abrir = tr => enviarAlHost({ cmd: 'zip-abrir', i: parseInt(tr.dataset.i, 10),
+            ext: tr.dataset.e || '', nombre: tr.dataset.n || '' });
+        cuerpoVista().querySelectorAll('tr.fila-abrir').forEach(tr => {
+            tr.onclick = () => abrir(tr);
+            tr.onkeydown = ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); abrir(tr); } };
+        });
+        cuerpoVista().querySelectorAll('tr.fila-carpeta').forEach(tr => {
+            const entrar = () => cargar(tr.dataset.r || '');
+            tr.onclick = entrar;
+            tr.onkeydown = ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); entrar(); } };
+        });
+    }
+    await cargar('');
 }
 
 function visorCarpeta(estado) {
@@ -717,8 +1312,8 @@ function visorCarpeta(estado) {
         items += '<button type="button" class="item-car" data-n="' + nombre + '" title="' + nombre + '" aria-label="Abrir ' + nombre + '">' +
             '<div class="mini">' + mini + '</div><div class="nom">' + nombre + '</div></button>';
     }
-    pantalla.innerHTML = '<div class="v-carpeta">' + (items || '<div class="aviso-carga">Carpeta vacía</div>') + '</div>';
-    pantalla.querySelectorAll('button.item-car').forEach(boton => {
+    cuerpoVista().innerHTML = '<div class="v-carpeta">' + (items || '<div class="aviso-carga">Carpeta vacía</div>') + '</div>';
+    cuerpoVista().querySelectorAll('button.item-car').forEach(boton => {
         boton.addEventListener('click', () => {
             try { window.chrome?.webview?.postMessage({ cmd: 'carpeta-abrir', nombre: boton.dataset.n || '' }); } catch (e) { }
         });
@@ -727,7 +1322,7 @@ function visorCarpeta(estado) {
 
 async function visorFuente(estado, seguir = () => true) {
     const familia = 'VistiaVistaFuente';
-    pantalla.innerHTML = '<div class="v-fuente">' +
+    cuerpoVista().innerHTML = '<div class="v-fuente">' +
         '<div class="fuente-etiqueta">Vista previa de la fuente · ' + escapar((estado.ext || '').toLowerCase()) + '</div>' +
         '<div class="muestra1">AaBbCcDdEeFf 0123456789</div>' +
         '<div class="muestra1 fuente-acento">áéíóú ÁÉÍÓÚ ñÑ üÜ ¿? ¡!</div>' +
@@ -735,7 +1330,7 @@ async function visorFuente(estado, seguir = () => true) {
         '<div class="muestra2 fuente-cursiva">Vista previa de la fuente ' + escapar(estado.nombre || '') + '</div>' +
         '<hr><div class="muestra3">ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 !@#%*()[]{} - _ = + / &amp;</div>' +
         '</div>';
-    const caja = pantalla.firstChild;
+    const caja = cuerpoVista().firstChild;
     // FontFace + CSSOM: no hace falta <style> ni style="" (CSP estricta para estilos).
     try {
         const fuente = new FontFace(familia, 'url("' + origen(estado) + '")');
@@ -751,12 +1346,12 @@ async function visorFuente(estado, seguir = () => true) {
 function visorTarjeta(estado) {
     const cat = estado.cat || categoria(estado.ext);
     if (estado.error) {
-        pantalla.innerHTML = '<div class="v-tarjeta"><div class="tarjeta">' + svgIcono(cat) +
+        cuerpoVista().innerHTML = '<div class="v-tarjeta"><div class="tarjeta">' + svgIcono(cat) +
             '<div class="n">No se pudo mostrar ' + escapar(estado.nombre || 'el archivo') + '</div>' +
             '<div class="d">' + escapar(estado.error) + '</div><div class="pista">Pulsa Enter para abrirlo con su aplicación</div></div></div>';
         return;
     }
-    pantalla.innerHTML = '<div class="v-tarjeta"><div class="tarjeta">' + svgIcono(cat) +
+    cuerpoVista().innerHTML = '<div class="v-tarjeta"><div class="tarjeta">' + svgIcono(cat) +
         '<div class="n">' + escapar(estado.nombre) + '</div>' +
         '<div class="d">' + (estado.ext ? escapar(estado.ext.toUpperCase()) + ' · ' : '') + tamHumano(estado.tam) +
         (estado.modif ? ' · modificado ' + escapar(estado.modif) : '') + '</div>' +
@@ -764,7 +1359,7 @@ function visorTarjeta(estado) {
 }
 
 function tarjetaError(estado, err) {
-    pantalla.innerHTML = '<div class="v-tarjeta"><div class="tarjeta">' + svgIcono('archivo') +
+    cuerpoVista().innerHTML = '<div class="v-tarjeta"><div class="tarjeta">' + svgIcono('archivo') +
         '<div class="n">No se pudo mostrar</div>' +
         '<div class="d">' + escapar(err && err.message || err) + '</div>' +
         '<div class="pista">Pulsa Enter para abrirlo con su aplicación</div></div></div>';
@@ -796,6 +1391,15 @@ function ejecutarVista(accion, estado) {
     });
 }
 
+function aplicarEstado(estado) {
+    detenerVisores();
+    estadoActual = estado;
+    edicion = null;
+    estadoPendiente = null;
+    pantalla.replaceChildren();
+    ejecutarVista(() => mostrarEstado(estadoActual), estadoActual);
+}
+
 try {
     window.chrome?.webview?.addEventListener('message', ev => {
         const d = ev.data || {};
@@ -803,11 +1407,25 @@ try {
         if (d.cmd === 'media-tecla' && d.tecla && window.__mediaTecla) window.__mediaTecla(String(d.tecla));
         if (d.cmd === 'stop') detenerVisores();
         if (d.cmd === 'estado' && d.estado) {
-            try { window.chrome?.webview?.postMessage({ cmd: 'estado-recibido', modo: d.estado.modo }); } catch (e) { }
-            detenerVisores();
-            estadoActual = d.estado;
-            pantalla.innerHTML = '';
-            ejecutarVista(() => mostrarEstado(estadoActual), estadoActual);
+            const entrante = d.estado;
+            try { window.chrome?.webview?.postMessage({ cmd: 'estado-recibido', modo: entrante.modo }); } catch (e) { }
+            if (hayCambiosSinGuardar()) {
+                // El host ya cambió el archivo activo: guardar aquí sobrescribiría el nuevo.
+                if (edicion) edicion.bloqueada = true;
+                sincronizarBarra();
+                estadoPendiente = entrante;
+                modalOpciones('Cambios sin guardar',
+                    'Hay cambios sin guardar en ' + (estadoActual?.nombre || 'el archivo anterior') +
+                    '. El visor ya abrió ' + (entrante.nombre || 'otro archivo') +
+                    ', así que el texto anterior no se puede guardar desde aquí.', [
+                    { valor: 'descartar', texto: 'Descartar y ver el nuevo archivo', primario: true },
+                    { valor: 'permanecer', texto: 'Seguir viendo el texto sin guardar' }
+                ]).then(opcion => {
+                    if (opcion === 'descartar') { edicion = null; estadoPendiente = null; aplicarEstado(entrante); }
+                });
+                return;
+            }
+            aplicarEstado(entrante);
             return;
         }
         if (d.cmd === 'nav' && d.nav) {
@@ -818,7 +1436,7 @@ try {
         if (d.cmd === 'imagen-transform' && d.accion) {
             const permitidas = ['izquierda', 'derecha', 'horizontal', 'vertical', 'restablecer'];
             if (!permitidas.includes(d.accion)) return;
-            const boton = pantalla.querySelector('[data-accion="' + d.accion + '"]');
+            const boton = cuerpoVista().querySelector('[data-accion="' + d.accion + '"]');
             if (boton && !boton.disabled) boton.click();
             return;
         }
@@ -847,24 +1465,30 @@ function actualizarCompatibilidad(estado) {
     if (!estado.nivelTexto) { insignia.hidden = true; return; }
     insignia.hidden = false;
     insignia.className = 'nivel-' + (estado.nivel || 'metadatos');
-    insignia.textContent = estado.nivelTexto + (estado.formatoDetectado ? ' · ' + estado.formatoDetectado : '');
+    insignia.querySelector('.rotulo').textContent = estado.nivelTexto + (estado.formatoDetectado ? ' · ' + estado.formatoDetectado : '');
     insignia.title = (estado.deteccion || '') + (estado.avisoCompatibilidad ? '\n' + estado.avisoCompatibilidad : '');
 }
 
-async function mostrarEstado(estado) {
+async function mostrarEstado(estado, conservarMarco = false) {
     const generacion = ++generacionVista;
     const seguir = () => generacion === generacionVista;
     document.body.className = estado.tema === 'oscuro' ? 'tema-oscuro' : 'tema-claro';
     actualizarCompatibilidad(estado);
     aplicarNav(estado.nav);
     actualizarVolver(estado);
+    if (!conservarMarco || !vistaMarco) prepararMarco(estado);
+    else vistaMarco.estado = estado;
+    if (vistaMarco.pestana === 'original' && vistaMarco.original) {
+        await renderOriginal(estado, seguir);
+        return;
+    }
     switch (estado.modo) {
         case 'imagenweb': await visorImagen(estado, seguir); break;
         case 'media': await visorMedia(estado, seguir); break;
-        case 'skin': { const m = await import('/app/skin.js'); if (!seguir()) return; await m.initSkin(estado, pantalla, seguir); break; }
+        case 'skin': { const m = await import('/app/skin.js'); if (!seguir()) return; await m.initSkin(estado, cuerpoVista(), seguir); break; }
         case 'pdf': if (seguir()) visorPdf(estado); break;
         case 'html': if (seguir()) visorHtml(estado); break;
-        case 'texto': await visorTexto(estado, pantalla, seguir); break;
+        case 'texto': await visorTexto(estado, cuerpoVista(), seguir); break;
         case 'markdown': await visorMarkdown(estado, seguir); break;
         case 'docx': await visorDocx(estado, seguir); break;
         case 'hoja': await visorHoja(estado, seguir); break;
@@ -873,7 +1497,19 @@ async function mostrarEstado(estado) {
         case 'zip': await visorZip(estado, seguir); break;
         case 'carpeta': if (seguir()) visorCarpeta(estado); break;
         case 'fuente': await visorFuente(estado, seguir); break;
-        case 'modelo3d': { const m = await import('/app/modelo.js'); if (!seguir()) return; await m.initModelo(estado, pantalla, seguir); break; }
+        case 'modelo3d': {
+            const ext3d = (estado.ext || '').toLowerCase();
+            if (ext3d === 'gcode' || ext3d === 'gco' || ext3d === 'nc') {
+                const m = await import('/app/gcode.js');
+                if (!seguir()) return;
+                await m.initGcode(estado, cuerpoVista(), seguir);
+            } else {
+                const m = await import('/app/modelo.js');
+                if (!seguir()) return;
+                await m.initModelo(estado, cuerpoVista(), seguir);
+            }
+            break;
+        }
         case 'psd': await visorPsd(estado, seguir); break;
         default: if (seguir()) visorTarjeta(estado); break;
     }
@@ -884,7 +1520,11 @@ window.__vistia = Object.freeze({
     codigo: () => visorTexto(estadoActual),
     dividir: () => dividirHtml(estadoActual),
     pagina: () => visorHtml(estadoActual),
-    estado: () => estadoActual
+    estado: () => estadoActual,
+    pestana: nombre => cambiarPestana(nombre),
+    editar: () => abrirEdicion(estadoActual),
+    guardar: () => guardarEdicion(true),
+    recibir: estado => aplicarEstado(estado)
 });
 
 // ---------- principal ----------

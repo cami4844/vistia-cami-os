@@ -1,12 +1,14 @@
 # Vistia
 
-**Vistia · Powered by Cami-OS** es un visor universal local para Windows y con paquete Linux x64. Abre imágenes, video, audio, PDF, Office, HTML estático, código, Minecraft, comprimidos y modelos 3D, sin modificar los archivos originales.
+**Vistia · Powered by Cami-OS** es un visor universal local para Windows y con paquete Linux x64. Abre imágenes, video, audio, PDF, Office, HTML estático, código, Minecraft, comprimidos y modelos 3D sin modificar los archivos originales, salvo edición confirmada de texto plano, Markdown, código fuente o CSV.
 
 > **Vistia 1.3.0 (2026-12-24):** Windows se publica autocontenido: el runtime .NET 10 x64 viaja con `Vistia.exe` y el Setup solo comprueba WebView2. Llega el rediseño Asfalto/Lienzo, el teclado completo del visor (←/→, Alt+←/→, búsqueda de código, zoom y F11), la navegación con historial y migas, la vista de skin de Minecraft y límites reales de lectura en documentos. Detalle en `RELEASE_NOTES.md` y casos en `CASOS_VISTIA.md`.
 
 ## Descargar
 
-La release actual es **Vistia 1.3.0**:
+> **Vistia 1.3.1 (en preparación, paquetes locales):** pestañas «Vista previa» y «Original» en formatos visuales, edición confirmada solo de texto plano/Markdown/código/CSV, aviso de cambios sin guardar, navegación real por carpetas dentro de ZIP y extracción de copia editable sin reescribir el comprimido, metadatos de STL ASCII/binario, visor 3D de G-code, botón «Información» en todos los formatos, 42 iconos SVG independientes y barra responsiva que pasa de texto+iconos a iconos y finalmente a un menú **⋯**. Todas las capacidades de 1.3.0 se conservan.
+
+La última release publicada es **Vistia 1.3.0**:
 
 - **Windows recomendado:** `Vistia-1.3.0-Setup.exe`. Instalación por usuario, accesos directos y comprobación de WebView2 (solo lo descarga si falta).
 - **Windows portable:** `Vistia-1.3.0-win-x64.zip`. Contiene la carpeta `Vistia-1.3.0-win-x64` con `Vistia.exe`, sus DLL nativas, `Assets\` y `LEEME_VISTIA.md`.

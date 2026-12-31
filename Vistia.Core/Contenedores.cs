@@ -93,6 +93,64 @@ public static class Contenedores
         return new Listado(filas, total, descomprimido, comprimido, totalParcial, inseguras);
     }
 
+    /// <summary>Lista únicamente los hijos directos de una carpeta interna de un ZIP, con índices reales.</summary>
+    public static string ListarCarpetaZipJson(string ruta, string carpeta)
+    {
+        string prefijo = NormalizarCarpeta(carpeta);
+        static string Esc(string? s) => JsonEncoderEscape.Escape(s);
+        using var zip = ZipFile.OpenRead(ruta);
+        var subcarpetas = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        var filas = new List<Entrada>();
+        int examinadas = 0, inseguras = 0;
+        for (int i = 0; i < zip.Entries.Count && examinadas < MaximoEntradasExaminadas; i++)
+        {
+            examinadas++;
+            var entrada = zip.Entries[i];
+            string normal = entrada.FullName.Replace('\\', '/');
+            bool segura = EsRutaSegura(entrada.FullName);
+            if (prefijo.Length > 0 && !normal.StartsWith(prefijo, StringComparison.OrdinalIgnoreCase)) continue;
+            if (!segura) inseguras++;
+            string resto = prefijo.Length > 0 ? normal.Substring(prefijo.Length) : normal;
+            if (resto.Length == 0) continue;
+            int barra = resto.IndexOf('/');
+            if (barra >= 0)
+            {
+                string seg = resto.Substring(0, barra);
+                if (seg.Length > 0 && EsRutaSegura(seg)) subcarpetas.Add(seg);
+                continue;
+            }
+            bool esCarpeta = entrada.FullName.EndsWith('/') || entrada.FullName.EndsWith('\\');
+            if (esCarpeta)
+            {
+                if (EsRutaSegura(resto)) subcarpetas.Add(resto);
+                continue;
+            }
+            string aviso = segura ? "" : "Ruta insegura: no se abre desde Vistia";
+            if (aviso.Length == 0 && RatioExcedido(entrada.Length, entrada.CompressedLength))
+                aviso = "Razón de descompresión mayor que 200:1; apertura bloqueada";
+            filas.Add(new Entrada(i, resto, false, entrada.Length, entrada.CompressedLength, segura, aviso));
+        }
+        bool parcial = examinadas >= MaximoEntradasExaminadas && zip.Entries.Count > examinadas;
+        var jsonCarpetas = subcarpetas.Select(s => "{\"n\":" + Esc(s) + ",\"r\":" + Esc(prefijo + s + "/") + "}");
+        var jsonFilas = filas.Select(f => "{\"i\":" + f.Indice + ",\"m\":0,\"e\":" +
+            Esc(Path.GetExtension(f.Nombre).TrimStart('.').ToLowerInvariant()) + ",\"n\":" + Esc(f.Nombre) +
+            ",\"t\":" + f.Tamaño + ",\"c\":" + f.Comprimido + ",\"s\":" + (f.Segura ? "1" : "0") +
+            ",\"a\":" + Esc(f.Aviso) + "}");
+        return "{\"carpeta\":" + Esc(prefijo) + ",\"total\":" + filas.Count + ",\"parcial\":" +
+            (parcial ? "true" : "false") + ",\"inseguras\":" + inseguras + ",\"subcarpetas\":[" +
+            string.Join(",", jsonCarpetas) + "],\"filas\":[" + string.Join(",", jsonFilas) + "]}";
+    }
+
+    private static string NormalizarCarpeta(string? carpeta)
+    {
+        string n = (carpeta ?? "").Replace('\\', '/').Trim();
+        if (n.Length == 0) return "";
+        while (n.StartsWith("/", StringComparison.Ordinal)) n = n.Substring(1);
+        if (n.IndexOf('\0') >= 0 || !EsRutaSegura(n))
+            throw new InvalidDataException("Ruta de carpeta no permitida");
+        return n.EndsWith("/", StringComparison.Ordinal) ? n : n + "/";
+    }
+
     public static byte[] LeerEntrada(string ruta, int indice)
     {
         if (indice < 0) throw new ArgumentOutOfRangeException(nameof(indice));

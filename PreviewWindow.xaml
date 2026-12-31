@@ -337,6 +337,11 @@
                                 </Button.ContextMenu>
                             </Button>
                         </StackPanel>
+                        <StackPanel x:Name="TabsImagen" Grid.Column="1" Orientation="Horizontal"
+                                    HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
+                            <Button x:Name="BTabVista" Content="Vista previa" Style="{StaticResource BotonMenu}" Click="TabImagenVista_Click"/>
+                            <Button x:Name="BTabOriginal" Content="Original" Style="{StaticResource BotonMenu}" Click="TabImagenOriginal_Click"/>
+                        </StackPanel>
                         <TextBlock x:Name="TMarcaMenu" Grid.Column="2" Text="Powered by Cami-OS" FontFamily="Segoe UI Variable Text, Segoe UI"
                                    FontSize="12" Margin="0,0,16,0" VerticalAlignment="Center"/>
                     </Grid>
