@@ -54,8 +54,10 @@ export async function initModelo(estado, contenedor, esActual = () => true) {
     orbita.addEventListener('start', () => { orbita.autoRotate = false; });
 
     // Identidad del archivo: evita que WebView2 reutilice el modelo anterior.
-    const url = '/file/' + encodeURIComponent(estado.ext || '') +
-        (estado.archivoId ? '?id=' + encodeURIComponent(estado.archivoId) : '');
+    const id = estado.archivoId ? '?id=' + encodeURIComponent(estado.archivoId) : '';
+    const url = (estado.zipi != null
+        ? '/zipfile/' + estado.zipi + '/' + encodeURIComponent(estado.ext || '')
+        : '/file/' + encodeURIComponent(estado.ext || '')) + id;
     const ext = (estado.ext || '').toLowerCase();
     const alProgresar = ev => { if (ev.total) progreso.textContent = 'Cargando ' + Math.round(ev.loaded / ev.total * 100) + '%'; };
 

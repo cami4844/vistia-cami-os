@@ -124,7 +124,8 @@ function modalInfo(estado) {
     };
     añadir('Archivo', estado.nombre);
     añadir('Extensión', estado.ext ? '.' + estado.ext : 'sin extensión');
-    añadir('Tamaño', tamHumano(estado.tam));
+    if (estado.modo === 'carpeta') añadir('Contenido', (estado.items ? estado.items.length : 0) + ' elementos');
+    else añadir('Tamaño', tamHumano(estado.tam));
     añadir('Modificado', estado.modif);
     añadir('Vista', estado.modo);
     añadir('Formato detectado', estado.formatoDetectado);
