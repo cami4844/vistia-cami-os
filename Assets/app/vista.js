@@ -434,7 +434,7 @@ function filaMeta(clave, valor) {
 
 async function renderOriginal(estado, seguir = () => true) {
     const generacion = ++generacionVista;
-    const vigente = () => seguir() && generacion === generacionVista;
+    const vigente = () => generacion === generacionVista;
     const meta = [];
     meta.push(filaMeta('Archivo', estado.nombre));
     if (estado.ext) meta.push(filaMeta('Extensión', '.' + estado.ext));
@@ -1179,7 +1179,7 @@ async function visorPsd(estado, seguir = () => true) {
 
 async function visorZip(estado, seguir = () => true) {
     const generacion = ++generacionVista;
-    const vigente = () => seguir() && generacion === generacionVista;
+    const vigente = () => generacion === generacionVista;
     if (estado.error) {
         cuerpoVista().innerHTML = '<div class="v-tarjeta"><div class="tarjeta">' + svgIcono('comprimido') +
             '<div class="n">No se pudo abrir el comprimido</div><div class="d">' + escapar(estado.error) + '</div></div></div>';
@@ -1400,6 +1400,27 @@ function aplicarEstado(estado) {
     ejecutarVista(() => mostrarEstado(estadoActual), estadoActual);
 }
 
+function recibirEstadoDelHost(entrante) {
+    try { window.chrome?.webview?.postMessage({ cmd: 'estado-recibido', modo: entrante.modo }); } catch (e) { }
+    if (hayCambiosSinGuardar()) {
+        // El host ya cambió el archivo activo: guardar aquí sobrescribiría el nuevo.
+        if (edicion) edicion.bloqueada = true;
+        sincronizarBarra();
+        estadoPendiente = entrante;
+        modalOpciones('Cambios sin guardar',
+            'Hay cambios sin guardar en ' + (estadoActual?.nombre || 'el archivo anterior') +
+            '. El visor ya abrió ' + (entrante.nombre || 'otro archivo') +
+            ', así que el texto anterior no se puede guardar desde aquí.', [
+            { valor: 'descartar', texto: 'Descartar y ver el nuevo archivo', primario: true },
+            { valor: 'permanecer', texto: 'Seguir viendo el texto sin guardar' }
+        ]).then(opcion => {
+            if (opcion === 'descartar') { edicion = null; estadoPendiente = null; aplicarEstado(entrante); }
+        });
+        return;
+    }
+    aplicarEstado(entrante);
+}
+
 try {
     window.chrome?.webview?.addEventListener('message', ev => {
         const d = ev.data || {};
@@ -1407,25 +1428,7 @@ try {
         if (d.cmd === 'media-tecla' && d.tecla && window.__mediaTecla) window.__mediaTecla(String(d.tecla));
         if (d.cmd === 'stop') detenerVisores();
         if (d.cmd === 'estado' && d.estado) {
-            const entrante = d.estado;
-            try { window.chrome?.webview?.postMessage({ cmd: 'estado-recibido', modo: entrante.modo }); } catch (e) { }
-            if (hayCambiosSinGuardar()) {
-                // El host ya cambió el archivo activo: guardar aquí sobrescribiría el nuevo.
-                if (edicion) edicion.bloqueada = true;
-                sincronizarBarra();
-                estadoPendiente = entrante;
-                modalOpciones('Cambios sin guardar',
-                    'Hay cambios sin guardar en ' + (estadoActual?.nombre || 'el archivo anterior') +
-                    '. El visor ya abrió ' + (entrante.nombre || 'otro archivo') +
-                    ', así que el texto anterior no se puede guardar desde aquí.', [
-                    { valor: 'descartar', texto: 'Descartar y ver el nuevo archivo', primario: true },
-                    { valor: 'permanecer', texto: 'Seguir viendo el texto sin guardar' }
-                ]).then(opcion => {
-                    if (opcion === 'descartar') { edicion = null; estadoPendiente = null; aplicarEstado(entrante); }
-                });
-                return;
-            }
-            aplicarEstado(entrante);
+            recibirEstadoDelHost(d.estado);
             return;
         }
         if (d.cmd === 'nav' && d.nav) {
@@ -1524,7 +1527,8 @@ window.__vistia = Object.freeze({
     pestana: nombre => cambiarPestana(nombre),
     editar: () => abrirEdicion(estadoActual),
     guardar: () => guardarEdicion(true),
-    recibir: estado => aplicarEstado(estado)
+    recibir: estado => aplicarEstado(estado),
+    cambiarArchivo: recibirEstadoDelHost
 });
 
 // ---------- principal ----------
